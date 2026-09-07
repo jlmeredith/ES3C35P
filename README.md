@@ -1,11 +1,16 @@
 # ES3C35P
 
-Home Assistant wall dashboard for the **LCDwiki ES3C35P** — the 3.5" ESP32-S3
-display board with the USB-C connector — running ESPHome.
+Bring-up notes and an ESPHome hardware profile for the **LCDwiki ES3C35P** —
+the 3.5" ESP32-S3 display board with the USB-C connector, sold as `ES3C35P`
+(with speaker) or `ES3C35P-NS` (without).
 
-This is the second display in the house. The first, a Sunton ESP32-3248S035C,
-lives in [its own repo](https://github.com/jlmeredith/ESP32-3248S035) and is
-finished and working. The two look interchangeable on a desk and are not
+It runs a Home Assistant wall dashboard, but that layer is private and not
+published here. What is published is the part that was expensive to work out
+and that nobody else had written down: what is actually on this board, how each
+claim was established, and what ESPHome does with it.
+
+It is the second such display in the house. The first was a Sunton
+ESP32-3248S035C. The two look interchangeable on a desk and are not
 interchangeable in any other sense.
 
 ## Why this is a separate project
@@ -59,9 +64,6 @@ error in the log, including which of them turned out to be false alarms.
 
 ## Layout
 
-- `esphome/` — `rooms.yaml` is the single source of truth; `generate.py` expands
-  it and `preview.py` renders the result before flashing. Ported unchanged from
-  the sibling project and verified to produce byte-identical output.
 - `esphome/es3c35p-diag.yaml` — the layered bring-up diagnostic. Each stage
   disambiguates the next, so one boot tells you which half is broken.
 - `esphome/st77922-init-sequence.yaml` — the panel init sequence, with its
