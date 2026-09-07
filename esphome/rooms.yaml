@@ -1,0 +1,46 @@
+# ── SINGLE SOURCE OF TRUTH FOR THE DASHBOARD ────────────────────────────────
+# Edit this file, run ./generate.py, then reflash. Nothing else needs touching.
+#
+# NOTE ON CLIMATE: this house has two thermostats, not one per room, so the
+# `climate:` key names which ZONE a room belongs to. Rooms sharing a zone show
+# and control the same thermostat. Change a room's zone by editing its key.
+#
+#   climate: a climate.* entity, or null for no thermostat on that page.
+#   devices: up to 4 toggleables (switch.*/light.*/fan.*) - four fit the row.
+
+zones:
+  downstairs: climate.thermostat_1_t6_pro
+  upstairs:   climate.loft_upstairs_thermostat
+
+rooms:
+  - name: "Living"
+    climate: climate.thermostat_1_t6_pro
+    devices:
+      - { name: "Lamp",   entity: switch.1_living_room_lamp_power_switch }
+      - { name: "TV",     entity: switch.living_room_tv_power_switch }
+      - { name: "Fan",    entity: switch.19_fan_living_room_power_switch }
+      - { name: "Corner", entity: switch.living_corner_lights_power_switch }
+
+  - name: "Bedroom"
+    climate: climate.loft_upstairs_thermostat
+    devices:
+      - { name: "L Lamp", entity: switch.6_left_bed_lamp_power_switch }
+      - { name: "R Lamp", entity: switch.5_right_bed_lamp_power_switch }
+      - { name: "Fan",    entity: switch.17_fan_bedroom_power_switch }
+      - { name: "Bed Fan", entity: switch.11_bed_fan_power_switch }
+
+  - name: "Office"
+    climate: climate.thermostat_1_t6_pro
+    devices:
+      - { name: "Desk L", entity: switch.desk_left_power_switch }
+      - { name: "Desk R", entity: switch.desk_right_power_switch }
+      - { name: "Fan",    entity: switch.18_fan_office_power_switch }
+      - { name: "Mon L",  entity: switch.8_monitor_left_power_switch }
+
+  - name: "Garage"
+    climate: null            # unconditioned space - no thermostat on this page
+    devices:
+      - { name: "Light",  entity: switch.2_garage_light_power_switch }
+      - { name: "Fan",    entity: switch.9_garage_fan_power_switch }
+      - { name: "Filter", entity: switch.10_garage_filter_power_switch }
+      - { name: "Audio",  entity: switch.12_garage_audio_power_switch }
