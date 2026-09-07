@@ -19,7 +19,7 @@ table, so a claim's provenance is recorded next to the claim.
 | Grade | Meaning |
 |---|---|
 | **probed** | Read off this physical unit over USB. |
-| **firmware** | Decoded out of this board's own factory image (`backup/stock-firmware-ES3C35P.bin`). Proves what the shipped code *intends*, not what the copper does. |
+| **firmware** | Decoded out of this board's own factory image — read off this unit before ESPHome overwrote the flash, sha256 `cb90e3d2…9971cd`, and **not redistributed here** (see [Restoring the factory firmware](#restoring-the-factory-firmware)). Byte offsets below are into that image, so a dump of your own can be checked against them. Proves what the shipped code *intends*, not what the copper does. |
 | **vendor** | From the wiki, spec PDF or schematic. One source, not three — the PDF and schematic are the same author as the wiki. |
 | **inferred** | Deduced. Not read from anywhere. Treat as a hypothesis. |
 
@@ -426,12 +426,19 @@ so they were sent there rather than kept here.
   at the end of your own `init_sequence` and settle behind it). Filed with the
   vendor's own `{0x11, …, 120}` as the evidence, plus the wrong comment above
   the `PIXFMT` append in the same function.
-- **A `mipi_spi` model for this board** — `ES3C35P`, data only, no C++. It
+- **[esphome/esphome#19011](https://github.com/esphome/esphome/pull/19011)** —
+  a `mipi_spi` model for this board. `ES3C35P`, data only, no C++, one file. It
   carries what this repo probed: 320x480, RGB order, `invert_colors`,
   `draw_rounding: 4`, 40MHz, CS on GPIO10, and the init table. It cites the
   vendor's published Arduino source rather than the firmware dump, which the
   table diff above makes honest. Touch needs nothing new — the in-tree
-  `st7123` platform already drives the controller at `0x55`.
+  `st7123` platform already drives the controller at `0x55`. Docs row:
+  [esphome/esphome.io#7341](https://github.com/esphome/esphome.io/pull/7341).
+
+  The model declares `transforms={mirror_x, mirror_y}` only, so rotation is
+  done in software. That is the conservative reading of the unsettled MV
+  question above: software rotation is correct whether or not the hardware
+  swap exists, while declaring a swap the chip lacks breaks every user.
 
   This builds directly on
   [esphome/esphome#18411](https://github.com/esphome/esphome/pull/18411)
@@ -456,8 +463,26 @@ the display command dump under per-byte I²C traffic.
 
 ## Restoring the factory firmware
 
-Write this down before the first erase, not after. BOOT is GPIO0, RESET acts on
-CHIP_PU; hold BOOT while tapping RESET to force download mode.
+**The image itself is not in this repo.** It is LCDwiki's compiled firmware and
+they grant no licence to redistribute it, so what is published is its identity
+and not its bytes: sha256
+`cb90e3d245a402ec9ea79cc464dfa15b4f31a349f39fda4e548a15117b9971cd`, 16MB,
+Arduino-ESP32 core 3.2.0 on ESP-IDF v5.4.1, sketch compiled 2025-07-01. Compare
+that against a dump of your own to know you have the same image this document
+was written from.
+
+**So dump yours before you flash anything.** There is exactly one chance:
+
+```bash
+esptool --port /dev/cu.usbmodem* --baud 230400 read-flash 0x0 0x1000000 backup/stock-firmware-ES3C35P.bin
+```
+
+Expect that to drop partway and read it in 256KB chunks instead — long reads
+over the native USB-Serial/JTAG failed around 40% here at 921600 and 460800,
+and 230400 is the rate that completed.
+
+Writing it back: BOOT is GPIO0, RESET acts on CHIP_PU; hold BOOT while tapping
+RESET to force download mode.
 
 Use ESPHome's bundled esptool — the `esptool.py` on this Mac's `PATH` has a
 dead shebang (see the probed section):
