@@ -149,6 +149,10 @@ display:
     # its own — lvgl/__init__.py takes max(display draw_rounding, its own) —
     # so it does not need repeating in the lvgl: block.
     draw_rounding: 4
+    # ST77922 honours MADCTL MV but ignores MX, so ESPHome's hardware rotation
+    # helper cannot express this panel's landscape. Force LVGL's software path,
+    # which is correct whatever MADCTL bits the silicon implements.
+    transform: disabled
     #
     # NO `rotation:` HERE, AND NO `lambda:`/`pages:`/`auto_clear_enabled: true`.
     # LVGL hard-rejects all of them (lvgl/__init__.py:246-256); rotation in
