@@ -27,36 +27,46 @@ redesign.
 
 ## Status
 
-**Nothing has been flashed to this board yet.** The vendor image is still on it,
-and is backed up. What exists here is the ported dashboard layer and a hardware
-profile assembled from the board's own firmware.
+**The panel and the touchscreen both work under ESPHome, with no new C++.**
+Working config: [`esphome/es3c35p-diag.yaml`](esphome/es3c35p-diag.yaml).
 
-The bring-up is not a blank sheet. Two things carry most of it:
+Two things carried the bring-up, and both held:
 
-- **The panel's real initialisation sequence is already recovered** — 56
-  commands in [`esphome/st77922-init-sequence.yaml`](esphome/st77922-init-sequence.yaml),
+- **The panel's real initialisation sequence** — 56 commands in
+  [`esphome/st77922-init-sequence.yaml`](esphome/st77922-init-sequence.yaml),
   decoded out of this board's own factory image rather than adapted from another
-  vendor's board, and validated through ESPHome's own sequence parser.
-- **Neither half of the display needs new C++.** `mipi_spi` takes a `CUSTOM`
+  vendor's board. It ran clean on the first flash. It has since been diffed
+  against the vendor's published Arduino source, which carries the same table,
+  so every byte in it now has two independent sources.
+- **Neither half of the display needed new C++.** `mipi_spi` takes a `CUSTOM`
   quad-SPI model from YAML, and ESPHome already ships `st7123`, a Sitronix touch
-  platform whose register map matches the ST77922's integrated controller
-  exactly. Both are unproven on this silicon, but the expensive path — writing
-  and maintaining an external component — is probably avoidable.
+  platform whose register map matches the ST77922's integrated controller. Both
+  worked as-is — the expensive path of writing and maintaining an external
+  component was avoidable, and a
+  [PR that took it](https://github.com/esphome/esphome/pull/18411) did not need
+  to.
+
+What actually cost the session was none of the flagged risks. The LCD reset line
+on this board is tied to `EN`/`CHIP_PU`, so a reset over USB resets the CPU
+without resetting the panel: the init sequence completes, the backlight lights,
+frames clock at full rate, and the screen stays black until you physically
+unplug it. `SWRESET` does not recover it.
 
 Read [docs/HARDWARE.md](docs/HARDWARE.md) before writing any config. It grades
-every claim by how it was established, and it lists five ESPHome traps that each
-produce a black or garbled screen with no error in the log. The most likely way
-this bring-up goes wrong is a day spent blaming the init sequence, which is the
-best-verified artifact here.
+every claim by how it was established — probed / firmware / vendor / inferred —
+and it records the traps that each produce a black or garbled screen with no
+error in the log, including which of them turned out to be false alarms.
 
 ## Layout
 
 - `esphome/` — `rooms.yaml` is the single source of truth; `generate.py` expands
   it and `preview.py` renders the result before flashing. Ported unchanged from
   the sibling project and verified to produce byte-identical output.
+- `esphome/es3c35p-diag.yaml` — the layered bring-up diagnostic. Each stage
+  disambiguates the next, so one boot tells you which half is broken.
 - `esphome/st77922-init-sequence.yaml` — the panel init sequence, with its
   provenance and the two decoys in the dump that look like it.
 - `docs/HARDWARE.md` — hardware profile, pinout, landmines, ESPHome traps, prior
-  art, and how to put the factory firmware back.
+  art, what went back upstream, and how to put the factory firmware back.
 - `backup/stock-firmware-ES3C35P.bin` — the full 16MB vendor image. It cannot be
   regenerated once ESPHome writes the flash.
