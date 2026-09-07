@@ -365,6 +365,10 @@ belongs in the `lvgl:` block and nowhere else.**
    changes. It costs one extra buffer allocation and some CPU per flush, and it
    is what the factory firmware did (`LV_DISP_ROT_90`).
 
+   **Verified by building it**, not just read out of the source — adding that
+   one line flips the compile-time message to `INFO LVGL will use software
+   rotation`. Worth knowing before you need it at 1am.
+
 4. **Touch needs no `transform:` and no `calibration:`, and adding one breaks
    it.** This looks wrong and is not. `Touchscreen::call_setup()` caches
    `display->get_width()`/`get_height()`, and it runs at priority `DATA` (600)

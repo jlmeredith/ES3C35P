@@ -237,6 +237,10 @@ lvgl:
   #    second buffer of the same size. Nothing else in this file changes. That
   #    is also what the factory firmware did (LV_DISP_ROT_90).
   #
+  #    That fallback has been built and confirmed, not just read out of the
+  #    source: adding the one line flips the compile message to
+  #    `INFO LVGL will use software rotation`.
+  #
   # 3. Touch needs no transform because LVGL already does it. The touchscreen
   #    component caches display->get_width()/get_height() in its own
   #    call_setup(), and it runs at priority DATA (600) while LVGL runs at
