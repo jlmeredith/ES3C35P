@@ -1,0 +1,13 @@
+secrets.yaml
+.esphome/
+*.bin
+# backup/*.bin is deliberately NOT ignored: backup/ holds the factory firmware
+# read off this board before ESPHome overwrote its flash. It cannot be
+# regenerated, so it belongs in the repo. Build artefacts are covered by *.bin
+# above; this re-includes the one that matters.
+!backup/*.bin
+
+# Claude Code worktree session lease - rewritten constantly by the ownership
+# hook, so it must never be tracked.
+.owner
+.DS_Store
