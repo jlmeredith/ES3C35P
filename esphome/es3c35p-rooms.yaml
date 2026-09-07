@@ -1,0 +1,272 @@
+# ES3C35P — Home Assistant rooms dashboard
+#
+# The hardware half of this file is PH1's probed bring-up config
+# (es3c35p-diag.yaml) carried over unchanged; the UI half is the CYD sibling's
+# dashboard driven by rooms.yaml + generate.py. Provenance for every hardware
+# claim: ../docs/HARDWARE.md.
+#
+# Short version of what is load-bearing here:
+#   - Panel is ST77922 QSPI, 320x480 NATIVE PORTRAIT. Landscape comes from
+#     `lvgl: rotation: 90`, NOT from `display: rotation:` — see the rotation
+#     note below, which is the one thing about this file that is not obvious.
+#   - invert_colors: true and draw_rounding: 4 are both required and both
+#     probed. draw_rounding is inherited by LVGL automatically.
+#   - Backlight GPIO41 is active HIGH and has no driver support in mipi_spi;
+#     it is driven from on_boot.
+#   - Touch is ESPHome's stock st7123 at 0x55. No transform, no calibration —
+#     LVGL rotates the touch coordinates itself. Again, see the note below.
+
+substitutions:
+  name: es3c35p-rooms
+  friendly_name: "ES3C35P Rooms"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    # 600 runs after LEDC output (800) and LightState (799) are up. Probed in
+    # PH1: this is what lights the panel. `restore_mode: ALWAYS_ON` on the
+    # backlight light would also work, but this is the sequence that was
+    # actually verified on this unit and there is nothing to gain by changing
+    # it.
+    - priority: 600
+      then:
+        - light.turn_on:
+            id: backlight
+            brightness: 100%
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+# ignore_not_found: false on purpose — ESPHome validates either PSRAM mode
+# happily, so only a runtime boot failure proves the mode is wrong.
+psram:
+  mode: octal
+  speed: 80MHz
+  ignore_not_found: false
+
+logger:
+  # DEBUG, not VERBOSE: VERBOSE prints the WiFi PSK in clear text. Drop to INFO
+  # once this is stable — the sibling CYD project found DEBUG heavy enough to
+  # stall LVGL, though that board logs over a CH340 UART and this one logs over
+  # native USB-Serial/JTAG, which is far cheaper.
+  level: DEBUG
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap: {}
+captive_portal:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+  # Boot-order race fix, carried over from the sibling project. Full writeup in
+  # its README; mechanism:
+  #
+  # Every `homeassistant` platform component registers its state subscription
+  # in its own setup(). Home Assistant asks for that list exactly once per API
+  # connection (SubscribeHomeAssistantStatesRequest), and ESPHome drains it
+  # once and then latches — APIConnection::state_subs_at_ goes to -1 and is
+  # only ever reset by a *new* connection. Any subscription registering after
+  # the drain is dropped for the life of that connection, silently and
+  # permanently. That is why 16 binary_sensors never got an initial value.
+  #
+  # No automation on the device can reset that latch, so the fix is ordering:
+  # bring the API server up *after* every subscriber has registered. 50 sits
+  # below AFTER_CONNECTION (100), the lowest priority any `homeassistant`
+  # platform component uses, so the socket does not exist until all 22
+  # subscriptions are in the list and HA's first drain sees all of them.
+  setup_priority: 50
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# ---------------------------------------------------------------- hardware
+spi:
+  - id: lcd_bus
+    type: quad
+    clk_pin: GPIO12
+    data_pins: [GPIO11, GPIO13, GPIO14, GPIO9]
+
+i2c:
+  - id: bus_a
+    sda: GPIO38
+    scl: GPIO39
+    frequency: 400kHz
+    # Left on deliberately. A COLD boot scan finds only 0x18 (ES8311) because
+    # i2c sets up before the touchscreen releases GPIO48; a soft reboot finds
+    # 0x18, 0x28 and 0x55. Neither is a fault. See HARDWARE.md.
+    scan: true
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO41           # active HIGH — probed
+    frequency: 1000Hz
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: "Backlight"
+    output: backlight_pwm
+    restore_mode: ALWAYS_OFF   # on_boot drives it; see the note there
+
+  - platform: esp32_rmt_led_strip
+    id: status_led
+    name: "Status LED"
+    pin: GPIO40
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB        # `rgb_order` is deprecated
+    restore_mode: ALWAYS_OFF
+
+display:
+  - platform: mipi_spi
+    id: lcd
+    spi_id: lcd_bus
+    model: CUSTOM
+    bus_mode: quad
+    cs_pin: GPIO10
+    # 40MHz is the only ESPHome divisor under the datasheet's 62.5MHz write
+    # ceiling (the factory firmware runs 80MHz, 28% over spec). Probed: a full
+    # 307,200-byte frame clocks out in 28ms, and under LVGL only dirty
+    # rectangles are ever written, so the bus is nowhere near the constraint.
+    data_rate: 40MHz
+    dimensions:
+      width: 320            # NATIVE portrait. Do not swap these; see below.
+      height: 480
+    color_order: RGB
+    invert_colors: true
+    # ST77922 is dual-gate and needs 4-pixel alignment. LVGL picks this up on
+    # its own — lvgl/__init__.py takes max(display draw_rounding, its own) —
+    # so it does not need repeating in the lvgl: block.
+    draw_rounding: 4
+    #
+    # NO `rotation:` HERE, AND NO `lambda:`/`pages:`/`auto_clear_enabled: true`.
+    # LVGL hard-rejects all of them (lvgl/__init__.py:246-256); rotation in
+    # particular errors with "use of 'rotation' in the display config is not
+    # compatible with LVGL, please set rotation in the LVGL config instead".
+    #
+    <<: !include st77922-init-sequence.yaml
+
+# ---------------------------------------------------------------- touch
+# Stock st7123 — no external component, no C++, no calibration. The controller
+# reports 5 max touches and a raw range of 320x480 that already matches the
+# panel, and PH1 measured live touches landing within one count of the mapped
+# coordinate.
+#
+# NO `transform:` HERE EITHER, and that is not an oversight. See the rotation
+# note below: the touchscreen deliberately caches the display's *native*
+# 320x480 and LVGL rotates the point afterwards. Adding a transform here would
+# rotate it twice.
+touchscreen:
+  - platform: st7123
+    id: touch
+    i2c_id: bus_a
+    address: 0x55
+    reset_pin: GPIO48
+    display: lcd
+    # No interrupt_pin: GPIO47 is untried, and the 50ms poller works. Keeping
+    # the poller also sidesteps the INT-latch unknown.
+    on_touch:
+      - lambda: |-
+          ESP_LOGD("touch", "TOUCH x=%d y=%d  x_raw=%d y_raw=%d",
+                   touch.x, touch.y, touch.x_raw, touch.y_raw);
+
+# ------------------------------------------- generated from rooms.yaml
+globals: !include generated_globals.yaml
+sensor: !include generated_sensors.yaml
+text_sensor: !include generated_text_sensors.yaml
+binary_sensor: !include generated_binary_sensors.yaml
+time: !include generated_time.yaml
+
+# ---------------------------------------------------------------- UI
+font:
+  - file: "gfonts://Roboto"
+    id: font_xl
+    size: 64
+  - file: "gfonts://Roboto"
+    id: font_lg
+    size: 40
+  - file: "gfonts://Roboto"
+    id: font_md
+    size: 24
+  - file: "gfonts://Roboto"
+    id: font_sm
+    size: 16
+
+lvgl:
+  displays:
+    - lcd
+  touchscreens:
+    - touch
+
+  # ==================== THE ROTATION NOTE ====================
+  #
+  # How 320x480 portrait becomes a 480x320 landscape dashboard, and why both
+  # the display block and the touchscreen block above are bare.
+  #
+  # 1. The display stays native. `rotation:` on a display is rejected outright
+  #    when LVGL is present. The dimensions above are the panel's real ones.
+  #
+  # 2. `rotation: 90` here makes LVGL a 480x320 canvas, and LVGL then chooses
+  #    how to realise it. `model: CUSTOM` is a DriverChip with no defaults, so
+  #    its `transforms` set is the full {mirror_x, mirror_y, swap_xy}, so
+  #    `has_hardware_transform` is true, so LVGL takes ROTATION_HARDWARE and
+  #    calls display->set_rotation(90) from its own setup(). That lands in
+  #    mipi_spi's reset_params_(), which recomputes MADCTL as MX|MV and writes
+  #    it — the real hardware axis swap, done at runtime.
+  #
+  #    That settles the dispute HARDWARE.md left open. The vendor's Arduino
+  #    driver sets MADCTL bit 5 for landscape; PR #18411 and the xiaozhi port
+  #    say the chip cannot swap axes. This config takes the vendor's side and
+  #    is falsifiable in one flash: if the ST77922 really cannot do MV, the
+  #    screen will be visibly wrong rather than subtly wrong.
+  #
+  #    THE FALLBACK IF IT IS WRONG: add `transform: disabled` to the display
+  #    block. That forces has_hardware_transform false, LVGL switches to
+  #    ROTATION_SOFTWARE and rotates every flushed rectangle on the CPU into a
+  #    second buffer of the same size. Nothing else in this file changes. That
+  #    is also what the factory firmware did (LV_DISP_ROT_90).
+  #
+  # 3. Touch needs no transform because LVGL already does it. The touchscreen
+  #    component caches display->get_width()/get_height() in its own
+  #    call_setup(), and it runs at priority DATA (600) while LVGL runs at
+  #    PROCESSOR-5 (395) — so it caches the *un-rotated* 320x480 and reports
+  #    points in the panel's native frame. LVGL's indev read_cb then calls
+  #    rotate_coordinates(), which for 90 degrees maps (x,y) -> (y, 320-x-1):
+  #    exactly a native-portrait point turned into a 480x320 landscape one.
+  #    Adding swap_xy here would apply the rotation twice.
+  #
+  #    So if touches come out transposed, the fix is NOT a touchscreen
+  #    transform — it is that the rotation direction is wrong. Try 270.
+  #
+  # 4. If the UI is the right shape but upside down, this is a one-line change
+  #    to 270. Nothing else needs touching.
+  #
+  # ===========================================================
+  rotation: 90
+
+  # 25%, not 100%, and this is a deliberate reversal of the obvious call.
+  # 8MB of PSRAM means a full 307,200-byte framebuffer fits trivially — but
+  # LvglComponent::setup() only *tries internal RAM first* when the buffer
+  # fraction is small enough, so asking for 100% guarantees the draw buffer
+  # lands in PSRAM, where every blend the CPU does is slower. PH1 measured the
+  # bottleneck as drawing, not the bus, so the buffer wants to be fast to draw
+  # into rather than large. 25% is 76,800 bytes, which fits internal SRAM, and
+  # LVGL only ever redraws dirty rectangles anyway. It falls back to PSRAM on
+  # its own if internal allocation fails.
+  buffer_size: 25%
+
+  theme:
+    label:
+      text_color: 0xFFFFFF
+  pages: !include generated_pages.yaml

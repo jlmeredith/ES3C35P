@@ -15,6 +15,14 @@ table, so a claim's provenance is recorded next to the claim.
 > [The one that actually cost the session](#the-one-that-actually-cost-the-session),
 > which no source predicted. Working config:
 > [`esphome/es3c35p-diag.yaml`](../esphome/es3c35p-diag.yaml).
+>
+> **Dashboard status (PH2, same day).** The LVGL rooms dashboard builds, flashes
+> over OTA and runs: [`esphome/es3c35p-rooms.yaml`](../esphome/es3c35p-rooms.yaml).
+> The 480x320 landscape question is closed, and the answer was not on either
+> side of the argument this document recorded — the rotation belongs to LVGL,
+> not to the display, and LVGL drives the panel's hardware MADCTL itself. See
+> [How landscape actually happens](#how-landscape-actually-happens-lvgl-not-the-display),
+> which also explains why the touchscreen block correctly has no `transform:`.
 
 | Grade | Meaning |
 |---|---|
@@ -178,22 +186,16 @@ the display working:
    **This was the flagged gate and it was a false alarm.** A day spent
    engineering around it — external component, patched model — would have been
    wasted. Check it by flashing before designing around it.
-2. **`rotation: 90` on `model: CUSTOM` will set a bit this chip may not have.**
-   `DriverChip("CUSTOM")` carries no defaults, so `transforms` returns the full
-   `{mirror_x, mirror_y, swap_xy}` set (`mipi/__init__.py:397-405`), which makes
-   `rotation_as_transform` take the hardware path and OR in `MADCTL_MV` (`0x20`,
-   `mipi/__init__.py:133, 587`). Two independent codebases state the ST77922
-   cannot swap axes in hardware. Bring up at `rotation: 0`.
-
-   **New conflict, unresolved.** The vendor's own Arduino driver *does* set
-   MADCTL bit 5 for landscape — `LCD_Set_Rotation` case 3 computes
-   `(1<<5)|(1<<7)` = `0xA0` = MV|MY and swaps `width`/`height`
-   ([ydedox/st77922](https://github.com/ydedox/st77922), `Simple_test.ino`).
-   That is a third source saying the hardware swap *does* exist, against
-   PR #18411 (which declares only `{mirror_x, mirror_y}`) and the xiaozhi port.
-   Do not treat "cannot swap axes" as established. It is now 2-against-1 and
-   **the cheap experiment is to try `rotation: 90` and look** — this panel is
-   known-good at `rotation: 0`, so a bad result is unambiguous.
+2. ~~**`rotation: 90` on `model: CUSTOM` will set a bit this chip may not
+   have.**~~ **MOOT UNDER LVGL, and the question was the wrong one.** The
+   mechanism described here is real — `DriverChip("CUSTOM")` carries no
+   defaults, so `transforms` returns the full `{mirror_x, mirror_y, swap_xy}`
+   set (`mipi/__init__.py:397-405`), `rotation_as_transform` takes the hardware
+   path and ORs in `MADCTL_MV` (`0x20`, `mipi/__init__.py:133, 587`) — but you
+   never reach it from a `display:` block, because **LVGL rejects `rotation:`
+   on a display outright**. See
+   [How landscape actually happens](#how-landscape-actually-happens-lvgl-not-the-display).
+   The dispute this trap recorded is resolved there.
 3. **`draw_rounding` defaults to 1** (`mipi_spi/display.py:210`) but the ST77922
    is dual-gate and needs 4-pixel alignment. Wrong value corrupts partial
    redraws intermittently — which reads exactly like a bus or clock fault.
@@ -317,6 +319,70 @@ controller holding SDA low.
 bootloader address, which is common on Sitronix parts. Not needed for
 operation; recorded so the next bus scan does not treat it as a mystery.
 
+## How landscape actually happens (LVGL, not the display)
+
+Established 2026-09-06 during PH2, by reading ESPHome 2026.8.2's own source and
+then flashing. This supersedes trap 2 above and the "cannot swap axes" claim
+inherited from PR #18411 and the xiaozhi port.
+
+**The panel is 320x480 native portrait. The dashboard is 480x320. The rotation
+belongs in the `lvgl:` block and nowhere else.**
+
+1. **A `rotation:` in the `display:` block is a hard error under LVGL.**
+   `lvgl/__init__.py:252-256` raises *"use of 'rotation' in the display config
+   is not compatible with LVGL, please set rotation in the LVGL config
+   instead"*. The same check also rejects `lambda:`, `pages:`,
+   `auto_clear_enabled: true` and `show_test_card: true` on the display. So the
+   diagnostic config's test-pattern lambda and the dashboard's LVGL tree cannot
+   coexist in one file — they are necessarily two configs.
+
+2. **`lvgl: rotation: 90` picks the hardware path on this panel, and that is
+   the answer to the open dispute.** LVGL chooses at codegen time
+   (`lvgl/__init__.py:405-418`): if every display reports
+   `has_hardware_rotation`, it uses `ROTATION_HARDWARE`. `mipi_spi` reports
+   that from `model.has_hardware_transform(config)`, which for `CUSTOM` — no
+   defaults, therefore the full transform set — is **true**. Compiling prints
+   `INFO LVGL will use hardware rotation via display driver`, and at runtime
+   `LvglComponent::setup()` → `set_resolution_()` calls
+   `display->set_rotation(90)`, which lands in `mipi_spi`'s `reset_params_()`
+   and rewrites MADCTL as `MX|MV`.
+
+   Probed on this unit — `dump_config` after the change reports:
+
+   ```
+   [display.mipi_spi]  Width: 480   Height: 320   Hardware rotation: YES
+   [lvgl]              Rotation: 90   Rotation type: hardware via display driver
+   ```
+
+   So the vendor's Arduino driver was right and the two ports were wrong: the
+   ST77922 does take `MADCTL_MV`. **Note the grade carefully** — what is probed
+   here is that the driver takes the hardware path and the geometry follows.
+
+3. **The escape hatch, if the glass ever disagrees:** put `transform: disabled`
+   in the `display:` block. That forces `has_hardware_transform` false, LVGL
+   falls back to `ROTATION_SOFTWARE`, and every flushed rectangle is transposed
+   on the CPU into a second buffer of the same size. Nothing else in the config
+   changes. It costs one extra buffer allocation and some CPU per flush, and it
+   is what the factory firmware did (`LV_DISP_ROT_90`).
+
+4. **Touch needs no `transform:` and no `calibration:`, and adding one breaks
+   it.** This looks wrong and is not. `Touchscreen::call_setup()` caches
+   `display->get_width()`/`get_height()`, and it runs at priority `DATA` (600)
+   while `LvglComponent` runs at `PROCESSOR - 5` (395) — so the touchscreen
+   caches the panel's **un-rotated** 320x480 and reports points in the native
+   portrait frame. LVGL's own indev callback then calls `rotate_coordinates()`
+   (`lvgl_esphome.cpp:454`), which for 90° maps `(x, y) → (y, 320 - x - 1)`:
+   exactly a native-portrait point turned into a 480x320 landscape one.
+
+   A `transform: swap_xy: true` on the touchscreen would apply the rotation a
+   second time. If touches land transposed, the fix is the rotation *direction*
+   (`90` vs `270`), not a touchscreen transform.
+
+5. **`draw_rounding` does not need repeating in the `lvgl:` block.**
+   `lvgl/__init__.py:257` takes `max(display draw_rounding, lvgl
+   draw_rounding)`, so the display's `4` propagates. Confirmed in
+   `dump_config`: `[lvgl] Draw rounding: 4`.
+
 ## Performance note for the dashboard
 
 At 40MHz with a full 320x480 framebuffer in PSRAM (307,200 bytes, which fits
@@ -331,8 +397,25 @@ easily in the 8MB — no need for the sibling project's `buffer_size: 12%`):
 ESPHome logs `display took a long time for an operation (178 ms), max is 50 ms`.
 **The bottleneck is the drawing, not the bus** — five times the SPI cost — so
 raising the clock to 80MHz would buy ~14ms of a 177ms frame. The lever that
-matters for the real UI is drawing less per frame (partial updates, fewer
-`filled_rectangle` calls), not a faster bus.
+matters for the real UI is drawing less per frame, not a faster bus.
+
+**Those figures are for a lambda redrawing the whole frame every second, which
+is not how the dashboard draws.** Under LVGL only invalidated rectangles are
+rendered and flushed, and the running dashboard logs no `took a long time`
+warning at all. The number that carries over is the *ratio*: drawing dominates,
+so make the draw buffer fast rather than large.
+
+**Which is why `buffer_size: 25%`, not `100%`, despite 8MB of PSRAM.** The
+obvious call is wrong here. `LvglComponent::setup()` only tries internal RAM
+first when the buffer fraction is small enough
+(`if (this->buffer_frac_ >= MIN_BUFFER_FRAC / 2)`), so asking for a full
+307,200-byte framebuffer *guarantees* it lands in PSRAM, where every blend the
+CPU does is slower. 25% is 76,800 bytes, fits internal SRAM alongside a build
+that uses 36% of it, and LVGL redraws only dirty rectangles anyway. It falls
+back to PSRAM on its own if the internal allocation fails.
+
+Hardware rotation also saves a buffer: `ROTATION_SOFTWARE` allocates a second
+`rotate_buf_` of the same size, `ROTATION_HARDWARE` does not.
 
 ## Prior art worth reading before writing anything
 

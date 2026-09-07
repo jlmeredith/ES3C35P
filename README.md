@@ -27,33 +27,49 @@ redesign.
 
 ## Status
 
-**Nothing has been flashed to this board yet.** The vendor image is still on it,
-and is backed up. What exists here is the ported dashboard layer and a hardware
-profile assembled from the board's own firmware.
+**Working.** The panel, touch and the Home Assistant rooms dashboard all run
+under ESPHome 2026.8.2. Two configs live here and they are necessarily
+separate, because LVGL and a test-pattern `lambda:` cannot share a display:
 
-The bring-up is not a blank sheet. Two things carry most of it:
+- [`esphome/es3c35p-rooms.yaml`](esphome/es3c35p-rooms.yaml) — **the
+  dashboard.** 480x320 landscape, four room pages, climate control and sixteen
+  device toggles, generated from `rooms.yaml`.
+- [`esphome/es3c35p-diag.yaml`](esphome/es3c35p-diag.yaml) — the PH1 bring-up
+  diagnostic. Keep it. It is the layered test pattern that settles colour
+  order, inversion, geometry and draw alignment from one photograph, and it is
+  the right thing to flash first if the panel ever comes up wrong again.
 
-- **The panel's real initialisation sequence is already recovered** — 56
-  commands in [`esphome/st77922-init-sequence.yaml`](esphome/st77922-init-sequence.yaml),
-  decoded out of this board's own factory image rather than adapted from another
-  vendor's board, and validated through ESPHome's own sequence parser.
-- **Neither half of the display needs new C++.** `mipi_spi` takes a `CUSTOM`
-  quad-SPI model from YAML, and ESPHome already ships `st7123`, a Sitronix touch
-  platform whose register map matches the ST77922's integrated controller
-  exactly. Both are unproven on this silicon, but the expensive path — writing
-  and maintaining an external component — is probably avoidable.
+What the bring-up settled, and what it cost:
 
-Read [docs/HARDWARE.md](docs/HARDWARE.md) before writing any config. It grades
-every claim by how it was established, and it lists five ESPHome traps that each
-produce a black or garbled screen with no error in the log. The most likely way
-this bring-up goes wrong is a day spent blaming the init sequence, which is the
-best-verified artifact here.
+- **The init sequence was never the problem.** All 56 commands, decoded from
+  this board's own factory image, ran clean first time. The flagged blocker —
+  that ESPHome forces COLMOD `0x55` where the vendor writes `0x01` — was a
+  false alarm; the panel accepts both.
+- **The real blocker was reset.** The LCD reset line is tied to `CHIP_PU`, and
+  a reset over native USB-Serial/JTAG does not toggle it. The symptom is a
+  black screen with a completely clean log. The fix is to physically unplug the
+  USB-C cable. Read
+  [that section](docs/HARDWARE.md#the-one-that-actually-cost-the-session)
+  before debugging anything else.
+- **Landscape belongs to LVGL, not the display.** The long-running argument in
+  the sources about whether the ST77922 can swap axes in hardware turned out to
+  be answerable but not load-bearing: ESPHome rejects `rotation:` on a display
+  under LVGL, and `lvgl: rotation: 90` drives the panel's MADCTL itself. The
+  touchscreen correctly needs no `transform:`. See
+  [How landscape actually happens](docs/HARDWARE.md#how-landscape-actually-happens-lvgl-not-the-display).
+
+Read [docs/HARDWARE.md](docs/HARDWARE.md) before changing any config. It grades
+every claim by how it was established — probed, firmware, vendor or inferred —
+and it lists the traps that each produce a black or garbled screen with no
+error in the log.
 
 ## Layout
 
-- `esphome/` — `rooms.yaml` is the single source of truth; `generate.py` expands
-  it and `preview.py` renders the result before flashing. Ported unchanged from
-  the sibling project and verified to produce byte-identical output.
+- `esphome/es3c35p-rooms.yaml` — the dashboard. `rooms.yaml` is the single
+  source of truth; `generate.py` expands it into the six `generated_*.yaml`
+  fragments the config `!include`s, and `preview.py` renders the layout before
+  flashing.
+- `esphome/es3c35p-diag.yaml` — the bring-up diagnostic test pattern.
 - `esphome/st77922-init-sequence.yaml` — the panel init sequence, with its
   provenance and the two decoys in the dump that look like it.
 - `docs/HARDWARE.md` — hardware profile, pinout, landmines, ESPHome traps, prior

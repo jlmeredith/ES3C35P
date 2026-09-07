@@ -497,3 +497,14 @@
           text_color: 16777215
 - platform: status
   name: Status
+- platform: gpio
+  id: boot_button
+  name: BOOT button
+  pin:
+    number: GPIO0
+    mode:
+      input: true
+      pullup: true
+    inverted: true
+  on_press:
+  - lvgl.page.next: null
