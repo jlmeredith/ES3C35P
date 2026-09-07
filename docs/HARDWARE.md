@@ -7,6 +7,15 @@ Everything below is graded by how it was established. That grading is the point
 of this document: the sibling project was burned twice by trusting a vendor
 table, so a claim's provenance is recorded next to the claim.
 
+> **Bring-up status (2026-09-06).** The panel draws a correct test pattern and
+> the touch controller reports under ESPHome 2026.8.2. Claims settled during
+> that bring-up are promoted to **probed** below and the questions it closed
+> are struck. Two things it changed materially: COLMOD `0x55` turned out
+> **not** to be a blocker, and the real blocker was reset — see
+> [The one that actually cost the session](#the-one-that-actually-cost-the-session),
+> which no source predicted. Working config:
+> [`esphome/es3c35p-diag.yaml`](../esphome/es3c35p-diag.yaml).
+
 | Grade | Meaning |
 |---|---|
 | **probed** | Read off this physical unit over USB. |
@@ -26,9 +35,20 @@ table, so a claim's provenance is recorded next to the claim.
 | USB | **native USB-Serial/JTAG**, VID `0x303A` PID `0x1001`, USB-C | `ioreg -p IOUSB` |
 | Port (macOS) | `/dev/cu.usbmodem*` — no CH340, no `usbserial` | `ls /dev/cu.*` |
 | Partitions | nvs, otadata, app0/app1 3MB each, ffat 9.875MB, coredump 64K | parsed from flash `0x8000` |
+| PSRAM mode | **octal @ 80MHz confirmed at runtime** | booted with `psram: {mode: octal, speed: 80MHz, ignore_not_found: false}` — ESPHome validates either mode, so only a successful boot proves it |
+| I²C devices | **`0x18`, `0x28`, `0x55`** | ESPHome `i2c: scan: true` — see [the scan-order trap](#i²c-scan-order-hides-the-touch-controller) |
 
 Long flash reads over the native USB drop partway. Read in 256KB chunks at
-230400 baud; 921600 and 460800 both failed around 40%.
+230400 baud; 921600 and 460800 both failed around 40%. Writes at 230400 are
+fine — the full 949KB factory image wrote and verified in 6.1s.
+
+`esptool.py` on this Mac's `PATH` is broken (its shebang points at a removed
+`python@3.9`). Use the interpreter from ESPHome's own venv instead, which
+carries a working esptool:
+
+```bash
+/Users/jamiemeredith/.local/pipx/venvs/esphome/bin/python -m esptool --port /dev/cu.usbmodem* --baud 230400 chip-id
+```
 
 ## Recovered from the factory firmware
 
@@ -45,15 +65,15 @@ FlashMode=qio120  USBMode=hwcdc  CPUFreq=240
 That is the authoritative answer to "is the PSRAM octal?" — yes, `opi`, read
 from the string at `app0.bin 0x001ff0`, not assumed from the part marking.
 
-| Property | Value | Where |
-|---|---|---|
-| Panel | **ST77922**, QSPI, **320x480 native portrait** | CASET `00 00 01 3F`, RASET `00 00 01 DF` |
-| Pixel format | RGB565, COLMOD written as **`0x01`** | init entry 61 |
-| Init sequence | 63 entries at `app0.bin 0x0b3ec4` | see [`esphome/st77922-init-sequence.yaml`](../esphome/st77922-init-sequence.yaml) |
-| QSPI clock | **80MHz** (`pclk_hz = 0x04C4B400`) | `l32r` at `app0.bin 0x113f9x` |
-| Touch I²C address | **`0x55`**, 16-bit big-endian registers | vendor BSP + three sibling drivers |
-| ES8311 codec | `0x18`, same I²C bus | BSP |
-| LVGL orientation | ran **480x320 software-rotated** (`LV_DISP_ROT_90`) | `hres`/`vres` swap at VA `0x420043bd` |
+| Property | Value | Where | Now |
+|---|---|---|---|
+| Panel | **ST77922**, QSPI, **320x480 native portrait** | CASET `00 00 01 3F`, RASET `00 00 01 DF` | **probed** — draws correctly at 320x480, `rotation: 0` |
+| Pixel format | RGB565, COLMOD written as **`0x01`** | init entry 61 | superseded — the panel also accepts ESPHome's **`0x55`**; see trap 1 |
+| Init sequence | 63 entries at `app0.bin 0x0b3ec4` | see [`esphome/st77922-init-sequence.yaml`](../esphome/st77922-init-sequence.yaml) | **probed** — runs clean through `mipi_spi`, panel draws |
+| QSPI clock | **80MHz** (`pclk_hz = 0x04C4B400`) | `l32r` at `app0.bin 0x113f9x` | 40MHz probed working; 80MHz still untried |
+| Touch I²C address | **`0x55`**, 16-bit big-endian registers | vendor BSP + three sibling drivers | **probed** — answers, and the spec PDF's `0x38` is wrong |
+| ES8311 codec | `0x18`, same I²C bus | BSP | **probed** — answers the bus scan |
+| LVGL orientation | ran **480x320 software-rotated** (`LV_DISP_ROT_90`) | `hres`/`vres` swap at VA `0x420043bd` | vendor Arduino driver contradicts this — see trap 2 |
 
 **Two traps inside the dump.** A 60-entry table at `0x0b43d0` looks like an init
 sequence but is the upstream driver's default for a *532x300* panel — it is
@@ -63,26 +83,26 @@ sequence; an earlier pass mistook it for evidence of multiple panel profiles.
 
 ## Pinout
 
-Vendor table and the shipped firmware's register writes agree on all of these.
-Nothing here has been probed with a meter.
+Nothing here has been probed with a meter, but every line marked **probed** was
+exercised on this unit under ESPHome and produced the expected physical effect.
 
 | Function | GPIO | Grade |
 |---|---|---|
-| LCD QSPI CS / CLK | 10 / 12 | vendor + firmware |
-| LCD QSPI D0 / D1 / D2 / D3 | 11 / 13 / 14 / 9 | vendor + firmware |
-| LCD reset | **tied to `EN` / CHIP_PU** — not independently resettable | vendor + schematic |
-| LCD backlight | 41 | vendor + firmware |
+| LCD QSPI CS / CLK | 10 / 12 | **probed** — panel draws |
+| LCD QSPI D0 / D1 / D2 / D3 | 11 / 13 / 14 / 9 | **probed** — panel draws |
+| LCD reset | **tied to `EN` / CHIP_PU** — not independently resettable | **probed** — and it bites, see below |
+| LCD backlight | 41, **active HIGH** | **probed** — driven to both rails; HIGH lit the panel |
 | LCD tearing-effect (TE) | **42** — absent from every vendor pin table | firmware |
-| Touch I²C SDA / SCL | 38 / 39 | vendor + firmware |
-| Touch INT / RST | 47 / 48 (INT is 47, *not* the reverse) | vendor + schematic |
+| Touch I²C SDA / SCL | 38 / 39 | **probed** — three devices answer |
+| Touch INT / RST | 47 / 48 (INT is 47, *not* the reverse) | RST 48 **probed**; INT 47 still untried |
 | microSD (4-bit SDIO) CLK / CMD | 5 / 4 | vendor |
 | microSD D0 / D1 / D2 / D3 | 6 / 7 / 2 / 3 | vendor |
 | Audio I²S MCLK / BCLK / LRCLK | 17 / 18 / 21 | vendor |
 | Audio I²S DOUT / DIN | 15 / 16 | vendor *(see landmine)* |
 | Amplifier enable (SC8002B SHUTDOWN) | 1 | vendor *(polarity disputed)* |
-| RGB LED (single-wire addressable) | 40 | vendor |
+| RGB LED (single-wire addressable) | 40 | **probed** — WS2812, `channel_colors: GRB` |
 | Battery sense (ADC1_CH7) | 8 | vendor |
-| BOOT button | 0 | vendor |
+| BOOT button | 0 | **probed** |
 | UART0 TX / RX | 43 / 44 | corrected — *see landmine* |
 | Free expansion | 45 / 46 | vendor |
 
@@ -95,22 +115,33 @@ physical bus**. GPIO38/39 are only free if both touch and audio are unused.
    ESP32-S3 silicon U0TXD is GPIO43 and U0RXD is GPIO44. The table is backwards.
 2. **Two byte-different copies of the spec PDF**, both stamped `V1.0 / First
    Release / 2025-06-14`, disagree on which I²S pin is output and which is input.
-3. **The touch address is disputed in vendor material.** The spec PDF says
-   `0x38`. Every working driver — the factory BSP, Espressif's `st7123` and
-   `st77926`, and the merged xiaozhi port — says `0x55`. The ST77922 datasheet's
-   own I²C section gives no address at all. Settle by bus scan.
+3. ~~**The touch address is disputed in vendor material.**~~ **SETTLED: `0x55`.**
+   The bus scan finds `0x18`, `0x28` and `0x55`, and `0x55` answers every read.
+   Nothing responds at `0x38`, so the spec PDF is simply wrong and the drivers
+   are right. `0x28` is undocumented and new — see the I²C notes below.
 4. **Amplifier polarity is genuinely unresolved.** Two verifiers reached
    opposite conclusions and each marked its own "confirmed". The pin is named
    SHUTDOWN, the vendor table says "low level enable", and the xiaozhi port
    passes `pa_inverted = true` — three votes for active-low. Do not trust the
    active-high reading.
-5. **The backlight's boot state is not established.** "GPIO41 gate pulldown, so
-   dark until driven" is *inferred* from PDF text-extraction, which gives label
-   positions, not connectivity. This is the claim most likely to cost a session,
-   because a dark backlight and a failed panel init look identical.
-6. **Colour order rests on an inferred byte.** MADCTL's payload is not in the
-   flash image — its pointer lands in `.bss`, so `0x00` is deduced from "GCC puts
-   zero initialisers in .bss". Nine of the 63 payloads are like this.
+5. ~~**The backlight's boot state is not established.**~~ **SETTLED: GPIO41 is
+   active HIGH.** Probed by alternating the pin between both rails and watching
+   which level lit the panel. Drive it high to light. The "dark until driven"
+   inference was right about the direction, and a `ledc` output at 100% duty is
+   the correct way to light it.
+
+   The layered diagnostic did its job here but the read-out was still nearly
+   misleading: with the panel dark, a *lit* backlight looks black to the naked
+   eye, and it was first reported as "no backlight glow" when the backlight was
+   in fact on. **Do not settle backlight polarity by asking whether it glows —
+   settle it by toggling the pin and watching for a change.**
+6. ~~**Colour order rests on an inferred byte.**~~ **SETTLED: MADCTL = `0x00`,
+   colour order RGB.** Probed — an R/G/B/white test pattern renders in the
+   correct order with `color_order: RGB` — and independently corroborated by
+   the vendor Arduino driver, which writes `{0x36, {0x00}, 1, 0}`
+   ([ydedox/st77922](https://github.com/ydedox/st77922)). The `.bss`-zero
+   deduction was correct. **Inversion is also settled: `invert_colors: true`**
+   is required (PR #18411 was right, the xiaozhi port is wrong for this panel).
 
 ## ESPHome: what works, what bites
 
@@ -130,37 +161,178 @@ But neither half needs new C++:
   (`components/st7123/touchscreen/st7123_touchscreen.h`). It is a plausible
   zero-code drop-in, unproven on this silicon.
 
-Five traps, each verified in source:
+Seven traps. The first five were verified in source before flashing; traps 6
+and 7 were found by flashing, and trap 7 is the only one that actually stopped
+the display working:
 
-1. **COLMOD cannot be overridden, and the vendor disagrees with ESPHome.** The
-   factory writes `3Ah = 0x01`; ESPHome writes `0x55` and *rejects* a `3Ah` in
-   your sequence (`mipi_spi/display.py:276-279`). The escape hatch is a
-   `PAGESEL` 0xFE/0xFF in the sequence — this panel pages on 0xF0/0xF1/0xF2, so
-   the guard is live. **This gates the entire display and can only be settled by
-   flashing.**
+1. ~~**COLMOD cannot be overridden**~~ — **NOT A BLOCKER. The panel accepts
+   `0x55`.** It is still true that YAML cannot override it: with
+   `bus_mode: quad` the schema forces `pixel_mode` to `16bit`
+   (`mipi_spi/display.py:154`) and the framework appends `3Ah = 0x55`
+   unconditionally (`mipi/__init__.py:637`, whose "if not already in the custom
+   sequence" comment is wrong — it appends either way). But the panel renders
+   correct RGB565 from it, so the vendor's `0x01` is one valid encoding rather
+   than the only one. In-tree corroboration: `models/st77916.py` is a QSPI
+   Sitronix driven through the identical path.
+
+   **This was the flagged gate and it was a false alarm.** A day spent
+   engineering around it — external component, patched model — would have been
+   wasted. Check it by flashing before designing around it.
 2. **`rotation: 90` on `model: CUSTOM` will set a bit this chip may not have.**
    `DriverChip("CUSTOM")` carries no defaults, so `transforms` returns the full
    `{mirror_x, mirror_y, swap_xy}` set (`mipi/__init__.py:397-405`), which makes
    `rotation_as_transform` take the hardware path and OR in `MADCTL_MV` (`0x20`,
    `mipi/__init__.py:133, 587`). Two independent codebases state the ST77922
    cannot swap axes in hardware. Bring up at `rotation: 0`.
+
+   **New conflict, unresolved.** The vendor's own Arduino driver *does* set
+   MADCTL bit 5 for landscape — `LCD_Set_Rotation` case 3 computes
+   `(1<<5)|(1<<7)` = `0xA0` = MV|MY and swaps `width`/`height`
+   ([ydedox/st77922](https://github.com/ydedox/st77922), `Simple_test.ino`).
+   That is a third source saying the hardware swap *does* exist, against
+   PR #18411 (which declares only `{mirror_x, mirror_y}`) and the xiaozhi port.
+   Do not treat "cannot swap axes" as established. It is now 2-against-1 and
+   **the cheap experiment is to try `rotation: 90` and look** — this panel is
+   known-good at `rotation: 0`, so a bad result is unambiguous.
 3. **`draw_rounding` defaults to 1** (`mipi_spi/display.py:210`) but the ST77922
    is dual-gate and needs 4-pixel alignment. Wrong value corrupts partial
    redraws intermittently — which reads exactly like a bus or clock fault.
+   `draw_rounding: 4` **probed** clean: an 8px edge frame renders even on all
+   four sides with no offset and all four corner markers intact.
 4. **No backlight support in `mipi_spi`.** GPIO41 must be driven separately
    (`ledc` output + `monochromatic` light, or the display's `enable_pin:`).
 5. **No TE support.** The vendor built a whole GPIO42 tearing-effect subsystem
    with an ISR and two semaphores. ESPHome has no equivalent, so expect tearing
    on full-frame redraws.
 
+6. **ESPHome's SLPOUT settle is 10ms; this panel wants 120ms.** `get_sequence`
+   appends `11h SLPOUT`, `delay(10)`, `29h DISPON`
+   (`mipi/__init__.py:648-654`). The vendor's own table pairs SLPOUT with a
+   120ms delay — `{0x11, ..., 0, 120}` — before DISPON, and PR #18411 opens its
+   sequence with a 200ms settle. Ten milliseconds leaves the booster unready.
+   You cannot inject a delay into ESPHome's appended tail, but you can pre-empt
+   it: issue `11h` yourself at the end of your own `init_sequence` and follow it
+   with `- delay 200ms`. ESPHome's later SLPOUT is then a no-op on an
+   already-woken panel. Note the syntax needs a unit — `delay 200ms`, not
+   `delay 200` — and `map_sequence` caps it at 255ms.
+
+### The one that actually cost the session
+
+7. **The panel needs one genuine power-on reset before it will ever
+   initialise. `SWRESET` is not enough, and neither is esptool's reset.**
+
+   This is the sharp edge of the `EN`-tied LCD reset, and it is worse than the
+   "residual risk" framing suggested. Symptom: the init sequence completes with
+   no error, `Setup display took 151ms`, full frames clock out in 28ms, the
+   backlight is confirmed lit — and the screen is **black**. Nothing in the log
+   is wrong, because SPI writes are write-only and always "succeed".
+
+   The tell is that INVON has no effect either: if pixel data were the problem
+   but commands were landing, `invert_colors: true` over an all-zero panel RAM
+   would give a **white** screen. A black screen under INVON means *no command
+   is reaching the panel at all* — it is still in its power-on default of
+   sleep-in, display-off.
+
+   Cause: on this board a reset over native USB-Serial/JTAG (`esptool
+   --after hard-reset`, OTA, `esp_restart`) resets the CPU without toggling
+   `CHIP_PU`, so the panel is never hardware-reset. Coming off the factory
+   firmware it stays in whatever state that left it, and `SWRESET` does not
+   recover it.
+
+   **The fix is physical: unplug the USB-C cable, wait ~10s, plug it back in.**
+   The panel came up correctly on the first genuine cold boot and has worked
+   since.
+
+   Good news for the residual-risk question: **once the panel has had one
+   power-on init, soft reboots are fine.** An OTA was verified to re-init it
+   cleanly (`rst:0xc RTC_SW_CPU_RST`) with the image still on screen after.
+   So the rule is a bring-up rule, not an operating rule:
+
+   > After flashing a board that was running other firmware, power-cycle it.
+   > A black screen with a clean log is this, not your init sequence.
+
 Also note: **the factory runs the panel 28% over spec.** 80MHz against the
 datasheet's 62.5MHz maximum write clock. ESPHome offers only 80 / 40 / 26.67MHz,
-so there is no in-spec-and-fast option — 40MHz is the conservative start.
+so there is no in-spec-and-fast option. **40MHz is probed working** — a full
+307,200-byte frame clocks out in 28ms. PR #18411 uses 80MHz; that remains
+untried here and is not needed, since the SPI write is not the bottleneck (see
+the performance note below).
 
-**Reset is the residual risk of `EN`-tied LCD reset.** `mipi_spi` does not
-require a `reset_pin`; when absent it prepends `SWRESET` + 10ms. But a soft
-reboot (OTA, `esp_restart`, watchdog) never toggles `EN`, so a wedged panel has
-no recovery path from YAML.
+## Touch: what the controller actually reported
+
+`st7123` is a **working zero-code drop-in**. No external component, no C++.
+
+```yaml
+touchscreen:
+  - platform: st7123
+    address: 0x55
+    reset_pin: GPIO48
+    display: lcd          # no interrupt_pin — keeps the 50ms poller alive
+```
+
+Read off the controller itself at `dump_config` / setup:
+
+| Property | Value | Source |
+|---|---|---|
+| Max touches | **5** | read from `ST7123_REG_MAX_TOUCHES` (`0x0009`) — the driver's own default is 10, so the chip really said 5 |
+| Raw X / Y range | **320 / 480** | read from `ST7123_REG_MAX_X` (`0x0005`) — matches panel native, no scaling needed |
+| Status register | `0` at first read | no "Failed to read status register", so the reset-timing hazard never fired |
+
+Live touches map straight through with no calibration — `x_raw` runs one count
+above `x`, which is the driver's own coordinate mapping, not an offset to
+correct:
+
+```
+TOUCH x=274 y=50   x_raw=275 y_raw=51     TOUCH x=58  y=49   x_raw=59  y_raw=50
+TOUCH x=282 y=427  x_raw=283 y_raw=428    TOUCH x=43  y=428  x_raw=44  y_raw=429
+```
+
+**The 100ms TTPRT reset hazard did not fire.** ESPHome's 5ms pulse + 30ms
+settle was sufficient on this unit, on both cold boot and soft reboot. It is
+not disproven as a risk — the driver's `update()` retries while the status
+register reads `INIT`, but a hard I²C NAK on the first read calls `mark_failed`
+permanently — it simply never happened here.
+
+### I²C scan order hides the touch controller
+
+**A cold-boot bus scan will not find `0x55`, and that is not a fault.** The
+`i2c` component scans during its own setup, which runs *before* the
+touchscreen's `setup()` drives `reset_pin` GPIO48 — so on a cold boot the
+touch controller is still held in reset and only `0x18` answers. After any
+soft reboot GPIO48 is still high from the previous run, so the same scan
+reports all three devices.
+
+| Boot type | Scan finds |
+|---|---|
+| Cold power-on | `0x18` only |
+| Soft reboot / OTA | `0x18`, `0x28`, `0x55` |
+
+Do not read a cold-boot scan as evidence about the touch address. Also note
+the bus needs recovery on every boot — `Performing bus recovery` →
+`Recovery: bus successfully recovered` — consistent with the un-reset touch
+controller holding SDA low.
+
+**`0x28` is new and undocumented.** It appears and disappears exactly with
+`0x55`, so it belongs to the touch controller — most plausibly its ISP /
+bootloader address, which is common on Sitronix parts. Not needed for
+operation; recorded so the next bus scan does not treat it as a mystery.
+
+## Performance note for the dashboard
+
+At 40MHz with a full 320x480 framebuffer in PSRAM (307,200 bytes, which fits
+easily in the 8MB — no need for the sibling project's `buffer_size: 12%`):
+
+| Stage | Time |
+|---|---|
+| Lambda drawing into the buffer | ~146ms |
+| SPI write of the full frame | ~28ms |
+| **Total update** | **~177ms** |
+
+ESPHome logs `display took a long time for an operation (178 ms), max is 50 ms`.
+**The bottleneck is the drawing, not the bus** — five times the SPI cost — so
+raising the clock to 80MHz would buy ~14ms of a 177ms frame. The lever that
+matters for the real UI is drawing less per frame (partial updates, fewer
+`filled_rectangle` calls), not a faster bus.
 
 ## Prior art worth reading before writing anything
 
@@ -176,20 +348,67 @@ no recovery path from YAML.
   `main/boards/lcdwiki-es3c35p/`. Independent corroboration of the pinout and
   the `0x55` touch register map. Note it does *not* invert colours, while
   PR #18411 does — a direct conflict to settle by probe.
+- **[ydedox/st77922](https://github.com/ydedox/st77922)** — *added during
+  bring-up, and the most useful of the lot.* A mirror of the vendor's own
+  Arduino example set for this board (29 examples). `Example_01_Simple_test`
+  carries the complete driver in two files: `spi_dev.h` confirms the pinout
+  independently (CS 10, BL 41, SCLK 12, D0/D1/D2/D3 = 11/13/14/9, 80MHz,
+  `SPI_MODE0`, 320x480) and `Simple_test.ino` carries the init table **with
+  per-entry delays**, which is what the flash dump could not give. Its tail is
+  the thing to read:
+
+  ```c
+  {0x21, ..., 0,   0},   // INVON
+  {0x11, ..., 0, 120},   // SLPOUT + 120ms   <- ESPHome allows only 10ms
+  {0x29, ..., 0,   0},   // DISPON
+  {0x2C, ..., 0,   0},   // RAMWR
+  {0x3A, {0x01}, 1, 0},  // COLMOD
+  {0x36, {0x00}, 1, 0},  // MADCTL  <- corroborates the .bss-zero deduction
+  {0x35, {0x01}, 1, 20}, // TEON
+  ```
+
+  Caution: its parameter blobs are a **sibling variant, not this unit's** —
+  `0x86` is `0xCD…` against our dump's `0xC6…`, and `0x96`/`0x97`/`0xBA` differ
+  too. Take its *structure and timing*, not its bytes. Our flash dump remains
+  authoritative for this board.
+- **[espressif/arduino-esp32#12694](https://github.com/espressif/arduino-esp32/issues/12694)**
+  — someone in exactly this position (erased the factory firmware, wanted
+  working example code) on the same N16R8 ST77922 board. Open, no comments, no
+  resolution. Useful only as confirmation that no official example exists.
 - `components/mipi_spi/models/st77916.py` in-tree is the closest style
-  precedent for how a model file should cite its provenance.
+  precedent for how a model file should cite its provenance — and, now,
+  evidence that a QSPI Sitronix panel works through this exact framework path
+  with COLMOD `0x55`.
 
 Treat the vendor wiki, spec PDF and schematic as **one** source, and the xiaozhi
-and Freenove ports as **one** lineage (they share 46 init commands). The only
-genuinely independent leg is this board's own binary.
+and Freenove ports as **one** lineage (they share 46 init commands). The vendor
+Arduino examples are a **third** leg — same author as the wiki, but working
+code with timings rather than prose. The only genuinely independent leg remains
+this board's own binary.
+
+## Reproducing first light
+
+```bash
+cd esphome
+esphome run es3c35p-diag.yaml            # serial for the first flash, OTA after
+# then PHYSICALLY power-cycle: unplug USB-C, wait 10s, replug
+```
+
+`esphome/secrets.yaml` is gitignored and must exist first with `wifi_ssid`,
+`wifi_password`, `api_encryption_key`, `ota_password`. Keep `logger:` at
+`DEBUG`, not `VERBOSE` — VERBOSE prints the WiFi PSK in clear text, and buries
+the display command dump under per-byte I²C traffic.
 
 ## Restoring the factory firmware
 
 Write this down before the first erase, not after. BOOT is GPIO0, RESET acts on
 CHIP_PU; hold BOOT while tapping RESET to force download mode.
 
+Use ESPHome's bundled esptool — the `esptool.py` on this Mac's `PATH` has a
+dead shebang (see the probed section):
+
 ```bash
-esptool --port /dev/cu.usbmodem* --baud 230400 write-flash --flash-size keep --flash-mode keep --flash-freq keep 0x0 backup/stock-firmware-ES3C35P.bin
+/Users/jamiemeredith/.local/pipx/venvs/esphome/bin/python -m esptool --port /dev/cu.usbmodem* --baud 230400 write-flash --flash-size keep --flash-mode keep --flash-freq keep 0x0 backup/stock-firmware-ES3C35P.bin
 ```
 
 `keep` preserves the mode/size/frequency already encoded in the dump's own
