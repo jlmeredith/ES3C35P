@@ -12,3 +12,11 @@ secrets.yaml
 # hook, so it must never be tracked.
 .owner
 .DS_Store
+
+# The Home Assistant dashboard layer is private and is not published: rooms.yaml
+# is a room-by-room inventory of this house's entities. It lives in the private
+# working copy of this repo. What is published is the hardware work.
+esphome/rooms.yaml
+esphome/generate.py
+esphome/preview.py
+esphome/generated_*.yaml
