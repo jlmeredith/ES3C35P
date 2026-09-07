@@ -20,3 +20,16 @@ esphome/rooms.yaml
 esphome/generate.py
 esphome/preview.py
 esphome/generated_*.yaml
+# dash_tables.h is generated C++ holding this house's entity ids as string
+# literals, and preview.html renders every room and device name. Both are
+# derived from rooms.yaml, so both are as private as it is - and both are
+# untracked-but-not-ignored by default, which is the shape that leaks.
+esphome/dash_tables.h
+esphome/preview.html
+# The dashboard's device config !includes the generated fragments above, so a
+# published copy would carry dangling includes even though the file itself
+# names no entities. es3c35p-diag.yaml is the hardware config that IS published.
+esphome/es3c35p-rooms.yaml
+
+# Written by the local preview tooling, not by this project.
+.claude/
