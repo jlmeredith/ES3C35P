@@ -253,6 +253,41 @@ the display working:
    > After flashing a board that was running other firmware, power-cycle it.
    > A black screen with a clean log is this, not your init sequence.
 
+8. **OTA + hard reset within ~60s silently rolls back to the previous
+   firmware, and the log looks like your change did nothing.** ESP-IDF
+   bootloader rollback is enabled (`Bootloader rollback: supported` in
+   `dump_config`), so a freshly OTA'd image is provisional until ESPHome marks
+   it valid — `[I][safe_mode]: Boot seems successful; resetting boot loop
+   counter`, about 60 seconds after boot. Reset before that and the bootloader
+   reverts to the previous app.
+
+   The symptom is maddening because the OTA reports success: `INFO OTA
+   successful`, then the device comes back running the *old* code. Two flashes
+   were burned on this. **The tell is the compile timestamp** — check
+   `[I][app:151]: ESPHome version ... compiled on <time>` against the
+   `build_time_str` the compile printed. If they disagree, you are looking at a
+   rollback, not at your change failing.
+
+   So: after an OTA, do not `esptool ... run`, `esp_restart` or power-cycle
+   until you have seen "Boot seems successful". The OTA reboots the device by
+   itself; no extra reset is wanted.
+
+9. **`esphome run` can upload a stale binary.** `.esphome/build/<name>/build/`
+   holds both `<name>.bin` and `firmware.ota.bin`, and they are not always the
+   same age — observed here as `<name>.bin` at 22:38:04 carrying a 22:00:35
+   build while `firmware.ota.bin` was current. `esphome upload` sends the
+   former. When a change refuses to appear, compare the two timestamps and
+   upload the fresh one explicitly:
+
+   ```bash
+   esphome compile es3c35p-rooms.yaml
+   esphome upload es3c35p-rooms.yaml --device <ip> \
+       --file .esphome/build/es3c35p-rooms/build/firmware.ota.bin
+   ```
+
+   This compounds with trap 8: a stale upload and a rolled-back upload look
+   identical from the outside, and both are diagnosed by the compile timestamp.
+
 Also note: **the factory runs the panel 28% over spec.** 80MHz against the
 datasheet's 62.5MHz maximum write clock. ESPHome offers only 80 / 40 / 26.67MHz,
 so there is no in-spec-and-fast option. **40MHz is probed working** — a full
