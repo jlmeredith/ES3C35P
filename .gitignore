@@ -26,6 +26,11 @@ esphome/generated_*.yaml
 # untracked-but-not-ignored by default, which is the shape that leaks.
 esphome/dash_tables.h
 esphome/preview.html
+# govee_bit_order.json is this house's Govee inventory - 36 entity ids, caught
+# from Home Assistant's own `devices` attribute. Same private layer as the
+# rest; a fresh checkout captures its own with the command in the file's
+# _refresh field.
+esphome/govee_bit_order.json
 # The dashboard's device config !includes the generated fragments above, so a
 # published copy would carry dangling includes even though the file itself
 # names no entities. es3c35p-diag.yaml is the hardware config that IS published.
