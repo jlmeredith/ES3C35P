@@ -194,6 +194,16 @@ the display working:
    Do not treat "cannot swap axes" as established. It is now 2-against-1 and
    **the cheap experiment is to try `rotation: 90` and look** — this panel is
    known-good at `rotation: 0`, so a bad result is unambiguous.
+
+   **Weaker than it looked (2026-09-06, PH3).** Reading the whole function
+   rather than the one case: `LCD_Set_Rotation` is internally inconsistent.
+   Case 3 sets MV as described, but **case 1 — the landscape case the demo's
+   `setup()` actually calls** — computes `(0<<3)|(1<<2)|(1<<6)` = `0x44` =
+   MX|MH, with **no MV bit**, while still swapping `width`/`height`. A MADCTL
+   with no MV cannot produce a hardware axis swap, so either case 1 is dead
+   code the vendor never exercised or case 3 is. The vendor driver is
+   therefore not a clean third vote; it is one file voting both ways, and the
+   only thing that settles this is putting `rotation: 90` on the panel.
 3. **`draw_rounding` defaults to 1** (`mipi_spi/display.py:210`) but the ST77922
    is dual-gate and needs 4-pixel alignment. Wrong value corrupts partial
    redraws intermittently — which reads exactly like a bus or clock fault.
@@ -367,10 +377,27 @@ matters for the real UI is drawing less per frame (partial updates, fewer
   {0x35, {0x01}, 1, 20}, // TEON
   ```
 
-  Caution: its parameter blobs are a **sibling variant, not this unit's** —
-  `0x86` is `0xCD…` against our dump's `0xC6…`, and `0x96`/`0x97`/`0xBA` differ
-  too. Take its *structure and timing*, not its bytes. Our flash dump remains
-  authoritative for this board.
+  **Correction (2026-09-06, PH3).** The earlier caution here — "its parameter
+  blobs are a sibling variant, not this unit's" — was reading only half the
+  file. `Simple_test.ino` carries **two** complete 63-entry ST77922 tables: an
+  active one, and a second one directly above it commented out. They are the
+  two panel variants of this reference design. Diffed entry by entry against
+  our 56:
+
+  | | matches our dump |
+  |---|---|
+  | **commented-out** table | **54 of 56** — including every blob previously flagged as differing (`0x86` = `0xC6…`, `0x96`/`0x97`/`0xBA`) |
+  | active table | 47 of 56 |
+
+  The two exceptions are entry 18 (`0x71`: ours `0xD0`, commented table `0xC0`)
+  and entry 20 (`0xBE`: ours `0x26 00 9D`, commented table `0x1E 00 9D`) — and
+  at both of those, ours matches the **active** table instead.
+
+  So this board runs the commented-out variant with two parameters taken from
+  the active one, and **every byte we recovered from the flash dump also
+  appears in openly published vendor source.** That is a second independent
+  confirmation that the dump was decoded correctly, and it is what makes the
+  table publishable upstream without citing a firmware binary.
 - **[espressif/arduino-esp32#12694](https://github.com/espressif/arduino-esp32/issues/12694)**
   — someone in exactly this position (erased the factory firmware, wanted
   working example code) on the same N16R8 ST77922 board. Open, no comments, no
@@ -385,6 +412,34 @@ and Freenove ports as **one** lineage (they share 46 init commands). The vendor
 Arduino examples are a **third** leg — same author as the wiki, but working
 code with timings rather than prose. The only genuinely independent leg remains
 this board's own binary.
+
+## What went back upstream
+
+Two things came out of this bring-up that belong to other people's projects,
+so they were sent there rather than kept here.
+
+- **[esphome/esphome#19010](https://github.com/esphome/esphome/issues/19010)** —
+  the hard-coded 10ms after `mipi_spi`'s appended `SLPOUT`. This is the trap
+  that cost this bring-up a session: the panel lights, the sequence completes
+  without error, frames clock at full rate, and the screen is black. There is
+  no YAML-level fix, only the workaround this repo uses (issue `11h` yourself
+  at the end of your own `init_sequence` and settle behind it). Filed with the
+  vendor's own `{0x11, …, 120}` as the evidence, plus the wrong comment above
+  the `PIXFMT` append in the same function.
+- **A `mipi_spi` model for this board** — `ES3C35P`, data only, no C++. It
+  carries what this repo probed: 320x480, RGB order, `invert_colors`,
+  `draw_rounding: 4`, 40MHz, CS on GPIO10, and the init table. It cites the
+  vendor's published Arduino source rather than the firmware dump, which the
+  table diff above makes honest. Touch needs nothing new — the in-tree
+  `st7123` platform already drives the controller at `0x55`.
+
+  This builds directly on
+  [esphome/esphome#18411](https://github.com/esphome/esphome/pull/18411)
+  (Freenove FNK0104N, @pigeond), which found the same panel first. That PR was
+  closed unmerged on process grounds, stated in its own thread: `boards.py` is
+  generated and must not be hand-edited, and a PR should touch one component.
+  It also shipped a whole `st77922_touch` C++ component, which this bring-up
+  proved unnecessary. Ours is one file touching one component.
 
 ## Reproducing first light
 
