@@ -261,7 +261,7 @@ lvgl:
   #    to 270. Nothing else needs touching.
   #
   # ===========================================================
-  rotation: 270
+  rotation: 90
 
   # 25%, not 100%, and this is a deliberate reversal of the obvious call.
   # 8MB of PSRAM means a full 307,200-byte framebuffer fits trivially — but
