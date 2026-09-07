@@ -21,11 +21,29 @@
 # 3Ah in a user sequence (mipi_spi/display.py:276-279). Express those through
 # invert_colors:, color_order: and transform: instead.
 #
-# UNRESOLVED, and it gates the whole display: the vendor writes COLMOD = 0x01
-# for RGB565, ESPHome writes 0x55. Whether this panel accepts 0x55 has never
-# been tested and cannot be overridden from YAML. See docs/HARDWARE.md.
+# RESOLVED 2026-09-06: the panel accepts ESPHome's COLMOD = 0x55. The vendor
+# writes 0x01 and ESPHome writes 0x55, and it still renders correct RGB565 -
+# probed on this unit with an R/G/B/white pattern. It remains true that 0x55
+# cannot be overridden from YAML in quad mode, but it does not need to be.
+# This was the flagged gate on the whole display, and it was a false alarm.
+
+# THE TAIL COMPENSATION (added 2026-09-06, from bring-up on this unit). The
+# entries marked below are not in the vendor array; they exist to correct
+# ESPHome's appended tail, whose delays are too short for this panel:
+#
+#   ESPHome prepends SWRESET + 10ms, then appends ... 11h SLPOUT, 10ms, 29h
+#   DISPON. Sitronix parts want ~120ms after both SWRESET and SLPOUT before
+#   the next command; 10ms leaves the booster unready and the panel lights but
+#   renders black. Observed on this board: backlight confirmed on (GPIO41
+#   active-high), init sequence completing without error, screen still black.
+#   PR esphome/esphome#18411 added a 200ms settle for the same reason.
+#
+# Issuing SLPOUT ourselves and settling here means ESPHome's later SLPOUT is a
+# no-op on an already-woken panel, and its DISPON arrives well after the panel
+# is ready. `delay N` is capped at 255ms by mipi/__init__.py:map_sequence.
 
 init_sequence:
+  - delay 120ms # <-- added: settle after ESPHome's SWRESET + 10ms
   - [0xF1, 0x00]
   - [0x60, 0x00, 0x00, 0x00]
   - [0x65, 0x80]
@@ -82,3 +100,7 @@ init_sequence:
   - [0xD0, 0x00]
   - [0x2A, 0x00, 0x00, 0x01, 0x3F]
   - [0x2B, 0x00, 0x00, 0x01, 0xDF]
+  # <-- added: vendor entry 58 is 11h SLPOUT; issue it here so the panel gets a
+  # real settle before ESPHome's DISPON arrives 10ms after its own SLPOUT.
+  - [0x11]
+  - delay 200ms
