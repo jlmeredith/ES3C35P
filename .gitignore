@@ -1,11 +1,12 @@
 secrets.yaml
 .esphome/
 *.bin
-# backup/*.bin is deliberately NOT ignored: backup/ holds the factory firmware
-# read off this board before ESPHome overwrote its flash. It cannot be
-# regenerated, so it belongs in the repo. Build artefacts are covered by *.bin
-# above; this re-includes the one that matters.
-!backup/*.bin
+
+# backup/ deliberately holds NO tracked files. The factory image read off this
+# board lives there locally and is never committed: it is LCDwiki's compiled
+# firmware and there is no licence to redistribute it. docs/HARDWARE.md
+# publishes its sha256 and the offsets every claim was decoded from instead.
+# Dump your own board before flashing — that window does not reopen.
 
 # Claude Code worktree session lease - rewritten constantly by the ownership
 # hook, so it must never be tracked.

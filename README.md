@@ -68,5 +68,11 @@ error in the log, including which of them turned out to be false alarms.
   provenance and the two decoys in the dump that look like it.
 - `docs/HARDWARE.md` — hardware profile, pinout, landmines, ESPHome traps, prior
   art, what went back upstream, and how to put the factory firmware back.
-- `backup/stock-firmware-ES3C35P.bin` — the full 16MB vendor image. It cannot be
-  regenerated once ESPHome writes the flash.
+- `backup/` — **empty here on purpose.** The full 16MB factory image was read
+  off this board before ESPHome overwrote its flash, and everything in this repo
+  that is graded *firmware* was decoded out of it. It is not redistributed:
+  LCDwiki grant no licence to their compiled image. What is published instead is
+  its sha256, the byte offsets every claim was read from, and the decoded init
+  table — enough to verify a dump of your own, not enough to reconstruct theirs.
+  If you have one of these boards, dump it before you flash anything; that
+  window does not reopen.
