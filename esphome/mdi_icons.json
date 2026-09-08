@@ -32,5 +32,6 @@
   "thermostat": "F0393",
   "volume-minus": "F075E",
   "volume-plus": "F075D",
+  "weather-night": "F0594",
   "weather-sunny": "F0599"
 }
