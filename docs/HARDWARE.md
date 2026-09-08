@@ -595,3 +595,26 @@ dashboard, one code path, per-panel geometry.
 Verified in `preview.py` before flashing — all six pages (`room`, `climate`,
 `media`, `menu`, `detail`, `settings`) render with no faults — then OTA'd to
 both units, both of which came back with `Boot seems successful`.
+
+### Home Assistant adoption — actions are OFF by default, again
+
+Adding the second unit confirmed the trap the sibling project recorded: Home
+Assistant creates **every** ESPHome config entry with
+`allow_service_calls: false`. Read straight off the options flow the moment the
+entry loaded — `default: false` on the new entry, `true` on both panels that
+had already been corrected. Until it is flipped, every tap on that panel is
+silently dropped and the tile goes amber then red; the panel is reporting the
+refusal correctly and the fault is entirely HA-side.
+
+Adoption also needs the API encryption key pasted into the discovery dialog.
+The second unit shares the first's key, because its config `!include`s the
+first's and that resolves `!secret api_encryption_key` to the same value — Home
+Assistant will show it on the ES3C35P Rooms device page.
+
+State as of 2026-09-07, all three entries verified:
+
+| Entry | `allow_service_calls` | Entities |
+|---|---|---|
+| ES3C28P Rooms | true | 17 |
+| ES3C35P Rooms | true | 17 |
+| ES3C35P-2 Rooms | true | 17 |
