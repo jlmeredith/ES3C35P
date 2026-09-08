@@ -768,3 +768,117 @@ it produces is deliberately not flashable — the output is the exit code.
 It runs on a box because the same build is ~1,100–1,300 s here and ~90 s on 12
 cores with the ESP-IDF cache warm. **Still not flashed**, and nothing on any
 wall has changed.
+
+## Layout is solved by LVGL now, not by arithmetic (2026-09-08)
+
+`generate.py`'s 684 lines of layout were hand-derived pixel arithmetic:
+`CONTENT_H`, `HDR_LEFT_W`, per-row heights, `step_btn = min(46, per - 30)`,
+`ctl_w = max(32, int(W * 0.55) // 3 - 8)`. They are grid tracks now.
+
+```
+page      rows [HDR_H, FR(1), TABS_H]         chrome, what is left, chrome
+header    cols [FR(1), CONTENT, CONTENT, …]   one column per thing on the right
+climate   cols [FR(3), TOUCH, FR(2), TOUCH]
+media     cols [FR(2), FR(1), FR(1), FR(1)]
+tiles     FR(1) rows and columns, cells STRETCH
+```
+
+**The reason is not portability.** With two fixed geometries that is worth
+very little. It is the cascade recorded above: `HDR_H` moved 26 → 40 and three
+layout faults followed it down the page. Not one of them was a mistake in that
+change — all three were neighbours of a height that had been written down
+twice, and nothing knew they had been missed. A track that says *what is left*
+cannot fall out of step with the thing it is left over from.
+
+| was | is |
+|---|---|
+| `HDR_LEFT_W = W - 2*PAD - 4 - HDR_RIGHT_W` | `FR(1)` beside `CONTENT` columns |
+| `height: CONTENT_H` **and** `flex_grow: 1` on one block | the page's middle row |
+| `step_btn = min(46, per - 30)` | `TOUCH`, one thumb-target constant |
+| `ctl_w = max(32, int(W * 0.55) // 3 - 8)` | `FR(2) FR(1) FR(1) FR(1)` |
+| `48%` tiles paired into hand-built rows | one grid, two columns |
+| `112` for the brightness box, on both panels | `FR(1)`, whatever is left |
+
+Arithmetic in the layout region went from 22 sites to 2, and both survivors
+count grid cells or choose a font size. `HDR_LEFT_W` and `HDR_RIGHT_W` no
+longer exist in `panels.py`; `CONTENT_H` survives deriving nothing but a
+**type** decision — whether a climate row can pay for `font_lg`'s line box.
+Widgets per page went 196 → 184: a nesting level is gone from every header,
+and the settings page's third hand-copied header is folded into the shared one.
+
+### The gate was weaker than its own docstring
+
+`preview.py --strict` has always promised to fail on *"a container whose
+children overflow it"*. It never checked it: `check()` compared every box to
+the screen and to its siblings, and never to its parent. **Adding the check it
+already claimed found 37 faults across the twelve pages both panels were
+running** — including the 2.8" panel's detail sheet, where the brightness box was
+`66 + 112 = 178px` of a `152px` content area and hung **26px into the tab
+bar**. That `112` was the same on both panels, a number that survived the
+fork; the tab bar drew over it, so it read as a short slider rather than as a
+fault.
+
+Two smaller corrections came with it. Per-side padding was ignored entirely,
+so the `pad_left: 8` on every header button was eight pixels the check could
+not see. And every label was floored at three characters, on the reasoning that
+generated text is a placeholder Home Assistant rewrites — true only of a label
+with an **id**, since nothing addresses an anonymous one. Flooring them claimed
+a `-` needed 50px of a 46px stepper button.
+
+### Teaching the solver was the hidden cost, and it was the point
+
+`preview.py` refuses what it cannot model — it raises and reports the page
+**NOT VERIFIED** rather than passing it — so the primitives had to be
+implemented before the rewrite could use them: `CONTENT` grid tracks (two
+passes now, since a track cannot be sized before its occupants are measured),
+`SIZE_CONTENT` recursively, per-child `grid_cell_x_align`/`y_align`, per-side
+padding, and the integer and omitted grid-dimension forms `GridLayout.validate`
+accepts. Two behaviours were read off LVGL's source rather than assumed: a
+percentage inside a grid resolves against the **container's** content box, not
+the cell (`lv_obj_get_content_width(parent)`), and `STRETCH` **overrides** a
+widget's own size rather than deferring to it (`item_w = col_w`, `lv_grid.c`).
+
+### Two capacity claims turned out to be false
+
+`MAX_PLAYERS` was a number in `panels.py` described as "the content height
+divided by ~70px" — the right calculation, written down as its answer. It said
+**3** on the 3.5" panel, and three media rows do not fit it: name + state +
+title is 67px of line box in a 63px row. It is derived now, from the same 1.2
+line box the gate measures with, so a config the rail accepts is a config the
+gate passes. There was no `MAX_ZONES` at all, and **three climate zones
+overflow both panels** — which nothing had said, because the house has two
+thermostats.
+
+### What was checked
+
+- **`--strict` clean on all twelve pages**, both panels — and on every view at
+  every size the rails allow (1..`MAX_DEVICES` tiles, 1..8 menu rooms,
+  1..`MAX_PLAYERS`, 1..`MAX_ZONES`, 1..`MAX_METRICS`), not just the one shape
+  `rooms.yaml` happens to have. That sweep is what found the two false
+  capacity claims and a `"Solar forecast"` page title too long for the
+  2.8" panel's header button (it reads `"Solar"` now, matching its tab).
+- **`accept.py`**: nine files regenerated byte-identically for both panels,
+  `dash_tables.h` compiling `-Wall -Wextra` clean. Only `generated_pages.yaml`
+  changed against the old generator — the C++ tables, the scripts and the
+  entity plumbing are untouched, and **every widget id is identical**, so no
+  repaint, no `paint_chrome` and no `retheme()` walk is affected.
+- **Real firmware, on `z370`**, for `es3c28p-rooms` and `es3c35p-rooms`, with
+  a forced rebuild of `main.cpp` so the lambdas were genuinely recompiled:
+  **exactly the 3 known `retheme()` `lv_part_t | lv_state_t` warnings and no
+  new ones.** RAM 37.2%, flash 15.8% / 15.9% — unchanged.
+- **NOT flashed.** Nothing on any wall changed.
+
+### One design change worth naming
+
+`TOUCH` is a new per-panel constant (48 / 56) and the only kind of size still
+written down: a thumb is a fixed physical size, so a control sized for one is
+the one thing on the panel that cannot be a share of the screen — the smaller
+panel needs a *bigger* fraction of itself, not a scaled copy. It replaced
+`HDR_H + 8` (the night toggle) and `min(46, per - 30)` (the climate steppers),
+two arithmetic routes to the same 46–56px, neither of which said what it was
+for.
+
+The steppers are `grid_cell_y_align: CENTER` rather than the grid's default
+`STRETCH`, and that is a look rather than a fit: they are page-coloured, so a
+stretched one is a slot cut through the card top to bottom and the row reads as
+three cards with gaps rather than one card with two buttons on it.
