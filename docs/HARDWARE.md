@@ -882,3 +882,133 @@ The steppers are `grid_cell_y_align: CENTER` rather than the grid's default
 `STRETCH`, and that is a look rather than a fit: they are page-coloured, so a
 stretched one is a slot cut through the card top to bottom and the row reads as
 three cards with gaps rather than one card with two buttons on it.
+
+## Views are components now, with a contract they have to keep (2026-09-08)
+
+`generate.py`'s views assembled nested dicts by hand, and every view assembled
+the same few shapes: a group of labels that shows a value and says what it is,
+a button that fires one Home Assistant action, a button that commands a device
+through the pending/failed machine, a grid of those. Adding the eleventh
+visualization the platform plan wants meant writing that assembly an eleventh
+time, and changing one meant finding every view that had written it out.
+
+Three components now, covering five of the seven views:
+
+| | is | used by |
+|---|---|---|
+| `Readout` | labels that show a value and say what it is | climate ×2, media, energy, detail, settings |
+| `Control` | a button that fires one Home Assistant action | climate ×2/zone, media ×3/player |
+| `DeviceButton` | a button that commands a device | the room tiles, the detail sheet's toggle |
+
+plus `deck()` — "these things, N to a row", which **six** of the seven views
+were each saying differently — and `view()`, which is chrome, content, chrome.
+
+Anything that did not simplify at least two real views was left unbuilt. An
+"icon plus a word" component was the near miss: four sites want it, and they
+differ in font, colour, padding, alignment and which of the two labels carries
+an id, so it would have taken more parameters than it saved lines.
+
+### The contract, and it is checked
+
+Each component declares three things before it emits anything, and each is
+verified against what it actually emitted:
+
+- **`binds`** — the widget ids it exposes, by role. **This is the one that
+  matters.** In C++ an id is `id(x)` and a rename is a build error; in YAML it
+  is `{"lvgl.label.update": {"id": "w_zone_0_cur"}}` and a rename is a label
+  that quietly stops updating and a panel that still previews fine. The id is
+  written once, where the widget is made, and `entities()` reads the
+  declaration rather than retyping the string 600 lines later.
+- **`emits`** — the Home Assistant actions it fires. Every one of them reaches
+  out of the panel and changes something in the house.
+- **`cost`** — what it costs in widgets.
+
+That deleted three `if "climate" in views` guards in `entities()` — the
+plumbing re-deriving whether a widget exists from the view list, which is a
+guess about a page tree that function cannot see. It asks `bound("zone_0")`
+now, and `None` means no view built it.
+
+The cost declaration exists because **the layout rewrite went 196 → 184 widgets
+by removing wrappers, and a component library is the classic way to spend that
+back**, one hidden positioning container per instance, invisibly, across every
+page at once. The budget line names them: `Control x10 = 20, DeviceButton x7 =
+21, Readout x8 = 28` of 184. The total did not move.
+
+**The pending / failed / unreachable state machine is not tidied away by any of
+this.** The ESPHome API carries no response for a *refused* action — `on_error`
+never fires, because nothing is sent — so the amber-then-red timeout is the
+only signal a panel can give that a tap went nowhere, and Home Assistant ships
+the ESPHome config entry with actions disabled, which is what this panel did on
+its first day. It lived in `view_room` and again in `view_detail`; it lives in
+`DeviceButton` now, written once instead of twice.
+
+### A second gate, named after the bug it exists for
+
+`check_lids()`: **every positioning container must be `clickable: False`.** An
+LVGL `obj` is clickable by default, so one left clickable is an invisible lid
+over every control it wraps — it swallows the press and passes none of it on.
+That is what made the header untappable, and the press that appeared to "go
+through" was landing on the tile below it. `_box()` has defaulted it off since
+the header rework; this is the check that nothing composed on top of `_box()`
+can quietly undo that.
+
+Both new gates were run against a deliberately broken generator to confirm they
+fire — a component that renames a widget, one that grows a wrapper per
+instance, one that fires an undeclared action, and a `_box()` left clickable.
+
+### The sweep is a script now, and it found two more false claims
+
+The layout rewrite solved every view at every size the rails allow by hand, and
+that is what found `MAX_PLAYERS` and the missing `MAX_ZONES`. It is
+`panel-ui/sweep.py` now: it synthesises a config (nothing in it reads the real
+`rooms.yaml`, and nothing in `panel-ui` names an entity, a room or a device),
+selects every view so all seven pages are solved, holds every axis at its rail
+and walks one from 1 up to it. Names are placeholders at a **stated
+ten-character width**, because the gate measures text and a sweep of `"A"` and
+`"B"` would pass layouts the glass would not.
+
+It found two more, both in the room menu, and **neither is something the layout
+gate can see — a pick too small for a thumb overflows nothing:**
+
+- **The room count had no rail at all.** The menu is the one place rooms cost
+  pixels rather than table bytes, and its picks drop under `TOUCH` at **six**
+  rooms on both panels. The house has five, which is the edge of it, by luck.
+- **`cols = 2 if len(rooms) > 3 else 1` made three rooms worse than five.**
+  Four picks in one column is four rows of 35px; six picks in two columns is
+  three rows of 48px. A threshold on the room count was standing in for the
+  question that actually decides it, which is how many rows fit.
+
+So the menu takes the fewest columns that gets its picks into the rows a thumb
+leaves room for, and `MAX_ROOMS` follows from that. The column count is
+**derived against the layout gate's own advance**, so a room count the rail
+admits is a menu the gate passes: three columns is 101px on the 2.8" panel and
+a ten-character name is 108px of `font_md` there, so that panel gets two
+columns and five rooms where the 3.5" panel gets three and eight. The smaller
+panel needing a *bigger* fraction of itself is the same thing `TOUCH` already
+says about a thumb.
+
+`MAX_ROOMS` is a rail on this menu, not on the house, and it says so where it
+fails: the fix past it is a menu that scrolls or pages, not a bigger number.
+
+That also removed a copy. `ADVANCE` and `LINE_H` were written out in **both**
+`panels.py` and `preview.py` — two copies of the pair of numbers whose entire
+job is that the capacity rails and the layout gate agree about what fits. The
+gate imports them from `panels.py` now.
+
+### What was checked
+
+- **`accept.py`**: nine generated files byte-identical for **both** panels,
+  `dash_tables.h` compiling `-Wall -Wextra` clean, `--strict` clean on all
+  twelve pages. For a refactor that is the whole proof.
+- **Stronger than that**: every shape the sweep visits was generated against
+  the *pre-change* generator as well — **44 shapes × 9 files × 2 panels** — and
+  the only divergence anywhere is the menu grid's row and column counts, which
+  is the change that was meant. **Every widget id is identical**, so no repaint,
+  no `paint_chrome` and no `retheme()` walk is affected.
+- **`sweep.py`**: every size on every axis verified on both panels, all seven
+  pages — including the energy page, which the house's own config does not
+  build and which therefore had never been through the gate at all.
+- **Real firmware on `z370`** for `es3c28p-rooms` and `es3c35p-rooms`: exactly
+  the 3 known `retheme()` `lv_part_t | lv_state_t` warnings and no new ones.
+  RAM 37.2%, flash 15.8% / 15.9% — unchanged.
+- **NOT flashed.** Nothing on any wall changed.
