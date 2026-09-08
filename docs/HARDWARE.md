@@ -680,3 +680,60 @@ picture beside it was not.
 To show the gate has teeth rather than merely passing: solving this panel’s own
 pages against the 2.8"’s geometry produces **104 faults** across six
 pages.
+
+## The device index is an index now, not a bit position (2026-09-07)
+
+`dev_on`, `dev_pending`, `dev_failed` and `btn_paint_mask` were single
+`uint32_t` globals. That made the flat device index **a bit position**, and 32
+a hard ceiling — the generator exited at 33, by design and with a clear
+message, which was to its credit. **Five rooms already use 26.** A panel in
+every room roughly doubles that and the build stops.
+
+They are `bool[N_DEVICES]` arrays now. This is not a new mechanism: `dev_bri`
+and `dev_pend_ms` have always been per-device arrays, and all six now share one
+`_dev_array()` helper — including the no-`initial_value` caveat those two
+already documented, because `GlobalsComponent<T>` declares `T value_{}` and
+passing an initial value picks the scalar constructor instead.
+
+- `(id(dev_on) >> d) & 1u` → `id(dev_on)[d]`
+- `id(dev_pending) |= (1UL << d)` → `id(dev_pending)[d] = true`
+- `if (id(dev_pending) == 0)` → `dash::any(id(dev_pending), dash::N_DEVICES)`
+- `__builtin_popcount(id(btn_paint_mask))` → `dash::count_set(…)`
+
+**Both tap sites are now bounds-checked on both ends.** A shift past the word
+width was undefined behaviour; an array write past the end is a memory stomp,
+so `d < dash::N_DEVICES` stopped being pedantry.
+
+The 32-device exit is replaced by a **256 sanity rail**, framed like
+`WIDGET_ARENA`: a rail against a runaway `rooms.yaml`, not a hardware limit.
+256 devices costs 1KB across the four arrays on a board with 8MB of PSRAM, and
+the widget budget and the ESPHome API's subscription count both bind long
+before it.
+
+### `online_mask` stays a `uint64_t` bitmask, on purpose
+
+It is **Home Assistant's** index, not this panel's. It arrives as one decimal
+integer in a `text_sensor`, so its width is HA's to choose and widening it
+means changing what that template publishes. It also grows with the *house's*
+Govee inventory rather than with the number of panels, so it does not scale
+with a panel in every room the way the device index did — 36 of 64 today, and
+`bit_order()` fails loudly rather than silently if that is ever crossed.
+
+### What was checked, and what was not
+
+- **`dash_tables.h` compiles**, `-Wall -Wextra` clean, on both panels. The
+  header is generated C++ whose only other compiler is an ESPHome build at
+  ~1,100–1,300 s per board, so a typo in it was previously found twenty minutes
+  late, twice. `panel-ui/hdrcheck/` stubs the handful of LVGL symbols
+  `retheme()` names and really compiles everything else, exercising every new
+  symbol the way the generated lambdas use them. `accept.py` runs it.
+- **`esphome config` is valid on all three device configs** (`es3c28p-rooms`,
+  `es3c35p-rooms`, `es3c35p2-rooms`) on ESPHome 2026.8.2, and the expanded
+  config shows `type: bool[26]` — so the array globals pass schema validation,
+  which was the main unknown.
+- **Both panels' generated files changed identically**, which is expected: the
+  device index is panel-independent. `preview.py --strict` is clean on all
+  twelve pages.
+- **NOT compiled or flashed.** `esphome config` expands the YAML but does not
+  compile the lambdas inside it. That needs `esphome compile`, which belongs on
+  a build box rather than this Mac.
