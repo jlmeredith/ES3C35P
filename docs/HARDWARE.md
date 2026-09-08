@@ -618,3 +618,65 @@ State as of 2026-09-07, all three entries verified:
 | ES3C28P Rooms | true | 17 |
 | ES3C35P Rooms | true | 17 |
 | ES3C35P-2 Rooms | true | 17 |
+
+## One generator, in `panel-ui/` (2026-09-07)
+
+**Supersedes the section above.** That one ended "the two `generate.py` copies
+now differ only in the geometry constants block". There is one copy now.
+
+The two panels ran their own copies of `generate.py`. **The entire diff between
+them was 72 lines, and every one of them was a number** — `W, H`, `PAD`,
+`HDR_H`, `TABS_H`, `HDR_RIGHT_W`, `MAX_DEVICES`, `MAX_PLAYERS`, the
+`GRID_SHAPE` table, six font sizes, two widget heights and the width PyYAML
+wraps at. The other ~1,890 lines — the page tree, the Home Assistant plumbing,
+the pending/failed/unreachable state machine, the generated C++ — were
+duplicated character for character, and `preview.py` was duplicated exactly
+apart from an HTML `<title>`.
+
+That is a fork that costs twice for every fix and drifts when a fix lands on one
+side only, which is what the header rework above had already been.
+
+Those numbers now live in `panel_ui/panels.py` in a sibling **`panel-ui`**
+checkout, one `Panel` per model, and this repo carries three files instead of a
+copy: `_panel_ui.py` (which panel this is, and how to find the package) plus
+three-line `generate.py` and `preview.py` drivers. `./generate.py &&
+./preview.py --strict` is unchanged. Adding a panel is adding a `Panel`.
+
+`HDR_LEFT_W`, `CONTENT_H` and `GRID_SHAPE` are **derived** rather than written
+out per panel. Writing them out is how the sibling panel's `HDR_H` 26 → 40
+change grew three layout faults (`../../ES3C28P/docs/hardware.md`).
+
+The package is deliberately **not** vendored here and **not** a submodule. This
+repo gitignores its whole dashboard layer because `rooms.yaml` is a
+room-by-room inventory of this house; a tracked submodule entry would reverse
+that quietly. The drivers find the package beside any ancestor directory, so a
+git worktree needs no configuration. Nothing in `panel-ui` names an entity, a
+room or a device.
+
+### The proof is a diff of nothing
+
+`panel-ui/accept.py` regenerates all nine fragments for **both** panels from
+the shared package into a throwaway directory and requires each one
+**byte-identical** to what the panel is running:
+
+```
+./accept.py es3c28p=…/ES3C28P/esphome es3c35p=…/ES3C35P/esphome
+```
+
+Both panels: nine files identical, `--strict` clean on all six pages. That is
+the only affordable evidence that an edit to the shared generator is
+behaviour-preserving across two models — reflashing both and eyeballing them is
+~1,100–1,300 s per device. Run it before every commit that touches the
+generator.
+
+The one file that legitimately changed is the 2.8" panel’s `preview.html`, by
+exactly one line: its rendered viewport was still a hardcoded `480x320` box —
+`W, H` and the type scale had already been fixed in both copies, but that CSS
+literal
+and the `16px` fallback for an unknown font id — the 480x320 body size —
+survived. Both now come from the panel. `--strict` was already honest; the
+picture beside it was not.
+
+To show the gate has teeth rather than merely passing: solving this panel’s own
+pages against the 2.8"’s geometry produces **104 faults** across six
+pages.

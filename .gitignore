@@ -19,6 +19,11 @@ secrets.yaml
 esphome/rooms.yaml
 esphome/generate.py
 esphome/preview.py
+# The bootstrap beside them: it names this panel and finds the shared
+# panel-ui package. It carries no entity ids, but the whole dashboard layer
+# is private by policy and an untracked-but-not-ignored file is the shape
+# that leaks.
+esphome/_panel_ui.py
 esphome/generated_*.yaml
 # dash_tables.h is generated C++ holding this house's entity ids as string
 # literals, and preview.html renders every room and device name. Both are
