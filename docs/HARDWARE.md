@@ -494,3 +494,104 @@ dead shebang (see the probed section):
 `keep` preserves the mode/size/frequency already encoded in the dump's own
 bootloader header (`qio120`, 16MB). sha256 of the image:
 `cb90e3d245a402ec9ea79cc464dfa15b4f31a349f39fda4e548a15117b9971cd`.
+
+## Second unit — `7c:e8:b1:b0:ca:04` (2026-09-07)
+
+A second board of this model was brought up on 2026-09-07. **It is not a
+variant and it needed no bring-up of its own**, and the evidence for that is
+stronger than a matching part number: its factory flash was read off in full
+before anything was written, and the partitions compare byte for byte against
+the first unit's stock image.
+
+| Region | sha256 (first 16 hex) | Same? |
+|---|---|---|
+| bootloader `0x0`–`0x8000` | `a6679b7250942fb9` | **identical** |
+| partition table `0x8000` | `0bcf1787e46f4bf1` | **identical** |
+| `app0` `0x10000`–`0x310000` | `8d6e83f1419b22aa` | **identical** |
+| `app1` `0x310000`–`0x610000` | `908b6cfc9aef496d` | **identical** |
+| `ffat` `0x610000`–`0xff0000` | `db2ad35d18eb178d` | **identical** |
+
+The whole 16MB images differ only inside `nvs`, which holds per-unit RF and ADC
+calibration. Same LCDwiki build, same Arduino FQBN
+(`FlashSize=16M PSRAM=opi PartitionScheme=app3M_fat9M_16MB FlashMode=qio120
+USBMode=hwcdc CPUFreq=240`, compiled `Jul 1 2025`), same ST77922 QSPI panel,
+same ES8311, same st7123 touch at `0x55`. Every claim in this document
+therefore covers both units.
+
+Probed identically: ESP32-S3 (QFN56) rev v0.2, 16MB flash mfr `0x5e` dev
+`0x4018`, 8MB embedded PSRAM `AP_3v3`, 40MHz crystal, native USB-Serial/JTAG.
+
+**Full-image reads worked at 921600 on this unit** — 16MB in 206s, both boards
+read in parallel — which contradicts the read-rate note in
+[Restoring the factory firmware](#restoring-the-factory-firmware). That note
+was written against a session where 921600 and 460800 both failed around 40%;
+the difference is the cable and hub, not the board. Treat 230400 as the rate to
+fall back to, not the rate to start at.
+
+Its own factory image is kept out of git for the same licensing reason as the
+first unit's: `~/Backups/es3-new-boards/factory-16MB-7ce8b1b0ca04.bin`,
+sha256 `2288b491f5c2b62a9884bc7e61dc537c791c9cfd9c62ea31bf09798748e58d49`.
+
+### The config is a name, and nothing else
+
+`esphome/es3c35p2-rooms.yaml` is twenty lines: two substitutions and a
+`packages:` include of `es3c35p-rooms.yaml`. Top-level substitutions beat a
+package's, so `name` and `friendly_name` are the entire difference between the
+two units. Duplicating the device config would have created a second file to
+keep in step with every future change, which is the drift this fleet already
+pays for elsewhere. It is gitignored for the same reason the file it includes
+is: a published copy would carry dangling includes.
+
+### Verified on hardware, first ESPHome boot
+
+- `Setting resolution to 480 x 320 (rotation 90)`, `Rotation type: software`.
+- `psram: Available: YES, Size: 8192 KB`.
+- `st7123.touchscreen: Address: 0x55`, `Read dimensions 320/480`, max touches 5.
+- I²C scan: `0x18` alone on the cold boot after flashing, then `0x18`, `0x28`,
+  `0x55` on the next soft reboot — exactly the behaviour the
+  [scan-order trap](#ic-scan-order-hides-the-touch-controller) predicts, and
+  the second sighting of it.
+- `Local MAC: 7C:E8:B1:B0:CA:04`, DHCP `192.168.6.39`, hostname
+  `es3c35p2-rooms`, API answering on 6053.
+- `safe_mode: Boot seems successful; resetting boot loop counter` — no
+  `Guru Meditation`, no `Boot loop detected`.
+
+### Identify by MAC, never by device node
+
+Three ESP32-S3 boards on this Mac enumerate as indistinguishable
+`/dev/cu.usbmodemNNNNN` nodes whose numbers change on every replug. Resolve the
+node before every flash:
+
+```bash
+for p in /dev/cu.usbmodem*; do printf "%s -> " $p; \
+  .venv/bin/esptool.py --port $p --no-stub chip_id 2>&1 | grep -i "^MAC:"; done
+```
+
+| MAC | Board |
+|---|---|
+| `7c:e8:b1:b2:83:24` | ES3C35P #1 — `es3c35p-rooms`, 192.168.6.72 |
+| `7c:e8:b1:b0:ca:04` | ES3C35P #2 — `es3c35p2-rooms`, 192.168.6.39 |
+| `b8:1f:3f:c3:a0:c8` | ES3C28P (sibling project) |
+
+A `read_flash` is read-only but it *does* hard-reset the board when it
+finishes, so a panel that drops off Home Assistant for a minute during a survey
+has been rebooted, not damaged.
+
+## Layout: both 3.5" panels now take the derived sizing (2026-09-07)
+
+`generate.py` computed `step_btn` and `ctl_w` from the row height and panel
+width but never used them here — the climate steppers and media transports
+still carried the hardcoded `62`/`62`/`100` from the original 480x320 design,
+while the sibling ES3C28P had been moved onto the derived path when its narrower
+panel wrapped the transport row. Two panels running the same generator down two
+different code paths is the setup for the next layout bug, so both now use the
+derived values (`step_btn` 46, `ctl_w` 80, play/pause 92 at 480x320).
+
+The two `generate.py` copies now differ **only** in the geometry constants
+block — `W, H`, `PAD`, `HDR_H`, `TABS_H`, `MAX_DEVICES`, `MAX_PLAYERS`, the
+detail-sheet heights and the type scale. That is the intended shape: one
+dashboard, one code path, per-panel geometry.
+
+Verified in `preview.py` before flashing — all six pages (`room`, `climate`,
+`media`, `menu`, `detail`, `settings`) render with no faults — then OTA'd to
+both units, both of which came back with `Boot seems successful`.

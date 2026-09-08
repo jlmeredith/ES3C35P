@@ -35,6 +35,10 @@ esphome/govee_bit_order.json
 # published copy would carry dangling includes even though the file itself
 # names no entities. es3c35p-diag.yaml is the hardware config that IS published.
 esphome/es3c35p-rooms.yaml
+# The second unit's config is only a name and a `packages:` include of the
+# file above, so it carries no entity ids of its own - but it inherits that
+# file's includes, so a published copy would still dangle. Same policy.
+esphome/es3c35p2-rooms.yaml
 
 # Written by the local preview tooling, not by this project.
 .claude/
