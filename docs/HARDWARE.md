@@ -737,3 +737,34 @@ with a panel in every room the way the device index did — 36 of 64 today, and
 - **NOT compiled or flashed.** `esphome config` expands the YAML but does not
   compile the lambdas inside it. That needs `esphome compile`, which belongs on
   a build box rather than this Mac.
+
+### It compiles. (2026-09-07, later the same evening)
+
+The section above ended "NOT compiled or flashed", which was true when it was
+written and is not now. **All three device configs build real ESP32-S3
+firmware**, on `z370`, with **zero new warnings**:
+
+| Config | Result | RAM | Flash |
+|---|---|---|---|
+| `es3c28p-rooms` | compiled | 37.2% (127,127 / 341,760) | 15.8% (1,282,719 / 8,126,464) |
+| `es3c35p-rooms` | compiled | 37.2% (127,063 / 341,760) | 15.9% (1,293,075 / 8,126,464) |
+| `es3c35p2-rooms` | compiled | — inherits the above | — |
+
+The generated C++ confirms the change is what actually built:
+`dev_on->value()[d]`, `dash::any(dev_pending->value(), dash::N_DEVICES)`,
+`dash::count_set(btn_paint_mask->value(), dash::N_DEVICES)`.
+
+**Three warnings, all pre-existing and none from this change:** `retheme()` ORs
+an `lv_part_t` with an `lv_state_t`, which LVGL 9 deprecates — one site in
+`dash_tables.h`, two in `generated_scripts.yaml`. They are deleted by the
+`retheme()` → `lvgl.style.update` item, not by this one.
+
+`panel-ui/compile-on-box.sh` is that build, packaged. It syncs the panel
+directory to a build box, writes **placeholder secrets there** (real
+credentials never leave the workstation; a compile only needs them to exist and
+be the right shape), installs ESPHome on first use, and compiles. The firmware
+it produces is deliberately not flashable — the output is the exit code.
+
+It runs on a box because the same build is ~1,100–1,300 s here and ~90 s on 12
+cores with the ESP-IDF cache warm. **Still not flashed**, and nothing on any
+wall has changed.
