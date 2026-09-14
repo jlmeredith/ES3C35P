@@ -891,3 +891,7 @@ the port of `ES3C28P/esphome/es3c28p-speaker-test.yaml`, method and flash steps 
 sweep. That settles landmine 2 — the ESP's I²S data-out is **GPIO15** — and landmine 4 —
 the SC8002B enable on GPIO1 is **active LOW** (the config drives it low for ON). Both match
 the xiaozhi-esp32 port (PR #2112).
+Both `es3c35p-rooms.yaml` and (via its package) `es3c35p2-rooms.yaml` now carry the audio
+block: ES8311 + I²S speaker + `media_player` "Speaker" (announcement pipeline) + button
+"Play test tone", amp driven low at boot. RAM 38.3 %, Flash 19.1 %, 0 warnings on z370.
+The standalone test replaces the dashboard; prefer the dashboard's own tone button.
