@@ -30,7 +30,7 @@ deliberately not attempted here.
 | 3.2 | HA: Wyoming integration → z370:10300; Assist pipeline STT set to it | pipeline JSON shows `stt_engine` set | **needs HA_TOKEN or two UI clicks** |
 | 4 | HA automation (`homeassistant/packages/intercom.yaml`) | | |
 | 4.1 | Trigger on any panel's `sensor.*_intercom` going non-empty; `tts.speak` (`tts.google_translate_en_com`) to the other two speakers, prefixed with the room; also sets `input_text.panel_broadcast` so the banner shows it | deployed to `/config/packages`, `ha core check` clean, automations reloaded | done |
-| 5 | Flash all three (Mac build, esptool by MAC) and verify by ear | speak into one, hear it on the other two | pending Jamie |
+| 5 | Flash all three (Mac build, esptool by MAC) and verify by ear | flashed 2026-09-14, all three back on Wi-Fi and their `Intercom` sensors registered in HA (ES3C35P #1 now leases 192.168.6.71); the by-ear test waits on 3.2 | flashed, unheard |
 | 6 | Docs (this file, HARDWARE.md), memory, checkpoint | committed on the `intercom` branches | done |
 
 ## What was found on the way
