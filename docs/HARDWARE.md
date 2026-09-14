@@ -895,3 +895,5 @@ Both `es3c35p-rooms.yaml` and (via its package) `es3c35p2-rooms.yaml` now carry 
 block: ES8311 + I²S speaker + `media_player` "Speaker" (announcement pipeline) + button
 "Play test tone", amp driven low at boot. RAM 38.3 %, Flash 19.1 %, 0 warnings on z370.
 The standalone test replaces the dashboard; prefer the dashboard's own tone button.
+
+On the panel: Settings → "Speaker / Play test tone", from panel-ui `view_settings` (2026-09-14).
