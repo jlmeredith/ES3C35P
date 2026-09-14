@@ -15,7 +15,8 @@
 # Pins from docs/HARDWARE.md: MCLK 17, BCLK 18, LRCLK 21, DOUT 15 (ESP -> codec),
 # DIN 16 (mic, unused). Amp enable GPIO1 = SC8002B SHUTDOWN, documented active-LOW
 # (three sources), so the switch is inverted: "ON" drives the pin low.
-# ES8311 at 0x18 on the touch bus (SDA 38 / SCL 39).
+# ES8311 at 0x18 on the touch bus (SDA 38 / SCL 39). Cross-checked against the
+# xiaozhi-esp32 board port (PR #2112): DOUT 15 is the ESP's output, PA GPIO1 active-low.
 substitutions:
   name: es3c35p-speaker-test
   friendly_name: "ES3C35P Speaker Test"
