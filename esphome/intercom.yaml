@@ -1,0 +1,84 @@
+# Intercom: the panel's microphone, streamed to Home Assistant's Assist
+# pipeline on a press-and-hold, and the transcript handed back to Home
+# Assistant as a text sensor for the relay automation to fan out.
+#
+# A PACKAGE, included by the rooms yaml, for one reason: the rooms yaml's
+# `text_sensor:` key is already a `!include` of the generated list, and a
+# second key would replace it rather than add to it. Package lists MERGE.
+# Nothing in here names an entity, a room or a device, so it is tracked
+# where the rooms yaml is not.
+#
+# Substitutions the including file must define:
+#   room     what the other panels say this one is ("Office says: ...")
+#   mic_din  the ESP GPIO the codec's ADC data arrives on
+#            (ES3C28P GPIO6, ES3C35P GPIO16 - docs/intercom.md)
+#
+# The status line on the Talk page is written through `paint_talk`, which the
+# generator emits for every panel whether or not it builds a `talk` view, so
+# every call below is safe on a panel without one.
+#
+# This is TEXT relay, not live audio. `on_stt_end` is the whole payload: the
+# pipeline goes on to try the sentence as an Assist command and to synthesise
+# a reply, and both go nowhere because no `speaker:` or `media_player:` is
+# declared here - on purpose. The panel's own media player stays the
+# announcement surface for what the OTHER panels send.
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: i2s_out
+    adc_type: external
+    i2s_din_pin: ${mic_din}
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: left
+
+voice_assistant:
+  id: va
+  microphone: mic
+  # No speaker, no media_player: see the header. The pipeline's reply is
+  # discarded on the HA side; only the transcript matters.
+  noise_suppression_level: 2
+  auto_gain: 31dBFS
+  volume_multiplier: 2.0
+  on_listening:
+    - script.execute: {id: paint_talk, text: "Listening..."}
+  on_stt_vad_end:
+    - script.execute: {id: paint_talk, text: "Sending..."}
+  on_stt_end:
+    # The sender is stamped HERE, on the panel, so the relay automation and
+    # the banner both carry it without a lookup table anywhere else.
+    - text_sensor.template.publish:
+        id: intercom_out
+        state: !lambda 'return std::string("${room} says: ") + x;'
+    - script.execute:
+        id: paint_talk
+        text: !lambda 'return std::string("Sent: ") + x;'
+  on_error:
+    # `code` is the HA pipeline's error id ("stt-no-text-recognized",
+    # "no-connection"...). The ones after stt-end are the discarded reply
+    # failing and are not the intercom's business; the status already says
+    # "Sent:" by then and stays that way.
+    - if:
+        condition:
+          lambda: 'return code == "stt-no-text-recognized" || code == "stt-stream-failed" || code == "no-connection" || code == "pipeline-not-found";'
+        then:
+          - script.execute:
+              id: paint_talk
+              text: !lambda 'return std::string("Failed: ") + message;'
+  on_end:
+    # Clear the sensor after HA has had time to see the transcript, so the
+    # same sentence twice is still two state transitions ("" -> text -> "").
+    - delay: 1500ms
+    - text_sensor.template.publish:
+        id: intercom_out
+        state: ""
+
+text_sensor:
+  - platform: template
+    id: intercom_out
+    name: "Intercom"
+    icon: mdi:microphone
+    # Not `internal`: Home Assistant is the consumer. No `lambda`, no
+    # update_interval - it is written from on_stt_end and nowhere else.
+    update_interval: never

@@ -897,3 +897,12 @@ block: ES8311 + I²S speaker + `media_player` "Speaker" (announcement pipeline) 
 The standalone test replaces the dashboard; prefer the dashboard's own tone button.
 
 On the panel: Settings → "Speaker / Play test tone", from panel-ui `view_settings` (2026-09-14).
+
+## Intercom: the microphone path (2026-09-14)
+Mic data-in is **GPIO16** (the codec's ADC out, the pin LCDwiki labels from the codec's
+side), on the same I²S bus as the speaker (MCLK 17 · BCLK 18 · LRCLK 21 · DOUT 15), ES8311
+`use_microphone: true`, 16 kHz / 16-bit / left. Streams to Home Assistant's Assist
+pipeline from a press-and-hold Talk page; HA relays the transcript to the other panels as
+TTS. Both units take it: `esphome/intercom.yaml` is a tracked package the two gitignored
+rooms yamls include, with `mic_din` and `room` substitutions per unit. Design, WBS and the
+HA/STT side: `ES3C28P/docs/intercom.md`.
