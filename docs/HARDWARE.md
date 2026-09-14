@@ -98,8 +98,8 @@ exercised on this unit under ESPHome and produced the expected physical effect.
 | microSD (4-bit SDIO) CLK / CMD | 5 / 4 | vendor |
 | microSD D0 / D1 / D2 / D3 | 6 / 7 / 2 / 3 | vendor |
 | Audio I²S MCLK / BCLK / LRCLK | 17 / 18 / 21 | vendor |
-| Audio I²S DOUT / DIN | 15 / 16 | vendor *(see landmine)* |
-| Amplifier enable (SC8002B SHUTDOWN) | 1 | vendor *(polarity disputed)* |
+| Audio I²S DOUT / DIN | 15 / 16 | **probed** — tone heard with the ESP driving 15 (2026-09-14) |
+| Amplifier enable (SC8002B SHUTDOWN) | 1 | **probed** — active LOW, tone heard (2026-09-14) |
 | RGB LED (single-wire addressable) | 40 | **probed** — WS2812, `channel_colors: GRB` |
 | Battery sense (ADC1_CH7) | 8 | vendor |
 | BOOT button | 0 | **probed** |
@@ -113,13 +113,13 @@ physical bus**. GPIO38/39 are only free if both touch and audio are unused.
 
 1. **The vendor table swaps UART0.** It prints `RXD0(IO43)` / `TXD0(IO44)`. In
    ESP32-S3 silicon U0TXD is GPIO43 and U0RXD is GPIO44. The table is backwards.
-2. **Two byte-different copies of the spec PDF**, both stamped `V1.0 / First
+2. ~~**Two byte-different copies of the spec PDF**~~ **SETTLED: ESP data-out is GPIO15** (speaker test, 2026-09-14). Two byte-different copies of the spec PDF, both stamped `V1.0 / First
    Release / 2025-06-14`, disagree on which I²S pin is output and which is input.
 3. ~~**The touch address is disputed in vendor material.**~~ **SETTLED: `0x55`.**
    The bus scan finds `0x18`, `0x28` and `0x55`, and `0x55` answers every read.
    Nothing responds at `0x38`, so the spec PDF is simply wrong and the drivers
    are right. `0x28` is undocumented and new — see the I²C notes below.
-4. **Amplifier polarity is genuinely unresolved.** Two verifiers reached
+4. ~~**Amplifier polarity is genuinely unresolved.**~~ **SETTLED: active LOW** (speaker test, 2026-09-14). Two verifiers reached
    opposite conclusions and each marked its own "confirmed". The pin is named
    SHUTDOWN, the vendor table says "low level enable", and the xiaozhi port
    passes `pa_inverted = true` — three votes for active-low. Do not trust the
@@ -887,5 +887,7 @@ three cards with gaps rather than one card with two buttons on it.
 Secretless bring-up config that plays a tone through the ES8311 at boot and on BOOT;
 the port of `ES3C28P/esphome/es3c28p-speaker-test.yaml`, method and flash steps in
 `ES3C28P/docs/speaker-test.md`. Compiles on z370 (RAM 32.7 %, Flash 13.5 %, 0 warnings).
-Not yet flashed to either unit — that step also settles landmines 2 (DOUT/DIN) and 4
-(amp polarity: the switch drives GPIO1 low for ON).
+**Heard on both units 2026-09-14** (`7c:e8:b1:b2:83:24` and `7c:e8:b1:b0:ca:04`): tones and
+sweep. That settles landmine 2 — the ESP's I²S data-out is **GPIO15** — and landmine 4 —
+the SC8002B enable on GPIO1 is **active LOW** (the config drives it low for ON). Both match
+the xiaozhi-esp32 port (PR #2112).
