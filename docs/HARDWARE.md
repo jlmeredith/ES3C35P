@@ -882,3 +882,10 @@ The steppers are `grid_cell_y_align: CENTER` rather than the grid's default
 `STRETCH`, and that is a look rather than a fit: they are page-coloured, so a
 stretched one is a slot cut through the card top to bottom and the row reads as
 three cards with gaps rather than one card with two buttons on it.
+
+## Speaker test (2026-09-14) — `esphome/es3c35p-speaker-test.yaml`
+Secretless bring-up config that plays a tone through the ES8311 at boot and on BOOT;
+the port of `ES3C28P/esphome/es3c28p-speaker-test.yaml`, method and flash steps in
+`ES3C28P/docs/speaker-test.md`. Compiles on z370 (RAM 32.7 %, Flash 13.5 %, 0 warnings).
+Not yet flashed to either unit — that step also settles landmines 2 (DOUT/DIN) and 4
+(amp polarity: the switch drives GPIO1 low for ON).

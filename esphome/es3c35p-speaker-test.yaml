@@ -1,0 +1,128 @@
+# ES3C35P — speaker bring-up test. Same test as ES3C28P/esphome/es3c28p-speaker-test.yaml
+# with this board's pins; see ES3C28P/docs/speaker-test.md for the how and why.
+#
+# SECRETLESS on purpose (AP-only Wi-Fi + captive portal), so a
+# panel-ui/compile-on-box.sh build on z370 is flashable. Both units take this
+# file unchanged (HARDWARE.md: the two boards are byte-identical outside nvs).
+#
+#   - boot: 3 s in, plays audio/speaker-test-tone.wav (C5 E5 G5, 200 Hz -> 4 kHz sweep)
+#   - BOOT button (GPIO0) replays it
+#   - HA: button "Play test tone", switch "Speaker amp", media_player "Speaker"
+#
+# No display block: the ST77922 quad-SPI panel is not needed to hear a speaker,
+# so the screen stays dark. Backlight is left off for the same reason.
+#
+# Pins from docs/HARDWARE.md: MCLK 17, BCLK 18, LRCLK 21, DOUT 15 (ESP -> codec),
+# DIN 16 (mic, unused). Amp enable GPIO1 = SC8002B SHUTDOWN, documented active-LOW
+# (three sources), so the switch is inverted: "ON" drives the pin low.
+# ES8311 at 0x18 on the touch bus (SDA 38 / SCL 39).
+substitutions:
+  name: es3c35p-speaker-test
+  friendly_name: "ES3C35P Speaker Test"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    priority: -100
+    then:
+      - delay: 3s
+      - media_player.speaker.play_on_device_media_file:
+          media_file: test_tone
+          announcement: true
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ap:
+    ssid: ${name}
+captive_portal:
+
+i2c:
+  - id: bus_a
+    sda: GPIO38
+    scl: GPIO39
+    frequency: 400kHz
+    scan: true            # cold boot: 0x18 only; touch (0x55) is still in reset — normal
+
+audio_dac:
+  - platform: es8311
+    id: codec
+    i2c_id: bus_a
+    address: 0x18
+    bits_per_sample: 16bit
+    sample_rate: 16000
+    use_mclk: true
+    use_microphone: false
+
+i2s_audio:
+  - id: i2s_out
+    i2s_mclk_pin: GPIO17
+    i2s_bclk_pin: GPIO18
+    i2s_lrclk_pin: GPIO21
+
+speaker:
+  - platform: i2s_audio
+    id: spk
+    i2s_audio_id: i2s_out
+    dac_type: external
+    i2s_dout_pin: GPIO15
+    audio_dac: codec
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: stereo
+
+media_player:
+  - platform: speaker
+    id: mp
+    name: "Speaker"
+    volume_initial: 0.7
+    announcement_pipeline:
+      speaker: spk
+      format: FLAC
+      num_channels: 2
+    files:
+      - id: test_tone
+        file: audio/speaker-test-tone.wav
+
+# SC8002B SHUTDOWN: low = amp on. If it is silent with this ON, flip it — that
+# settles HARDWARE.md landmine 4 (polarity) on real hardware. If DOUT/DIN are
+# the swapped pair (landmine 2), swap i2s_dout_pin to GPIO16.
+switch:
+  - platform: gpio
+    pin:
+      number: GPIO1
+      inverted: true
+    id: amp_en
+    name: "Speaker amp"
+    restore_mode: ALWAYS_ON
+
+button:
+  - platform: template
+    name: "Play test tone"
+    on_press:
+      - media_player.speaker.play_on_device_media_file:
+          media_file: test_tone
+          announcement: true
+
+binary_sensor:
+  - platform: gpio
+    pin: {number: GPIO0, inverted: true, mode: {input: true, pullup: true}}
+    name: "BOOT button"
+    on_press:
+      - media_player.speaker.play_on_device_media_file:
+          media_file: test_tone
+          announcement: true
