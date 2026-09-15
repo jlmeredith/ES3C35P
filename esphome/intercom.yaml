@@ -42,6 +42,15 @@ voice_assistant:
   noise_suppression_level: 2
   auto_gain: 31dBFS
   volume_multiplier: 2.0
+  on_start:
+    # ESPHome's es8311 driver sets register 0x14 bit 6 (DMIC_ON, the PDM
+    # digital-microphone input) whenever `use_microphone: true`. These boards
+    # carry an ANALOG MEMS mic (LMA2718B381 on MIC1P/N, per the xiaozhi board
+    # definition), so that bit selects a silent input: every capture reached
+    # whisper as silence and came back " you" (2026-09-15). 0x1A is the
+    # driver's own base value - analog mic on, max PGA - without the bit. The
+    # register persists, so writing it at every start costs one I2C byte.
+    - lambda: 'id(codec).write_byte(0x14, 0x1A);'
   on_listening:
     - script.execute: {id: paint_talk, text: "Listening..."}
   on_stt_vad_end:
