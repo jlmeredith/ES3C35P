@@ -1,5 +1,6 @@
 # Intercom: the panel's microphone, streamed to Home Assistant's Assist
-# pipeline on a press-and-hold, and the transcript handed back to Home
+# pipeline on a tap (HA's silence detection closes the capture; a stop from
+# the panel would ABORT the pipeline), and the transcript handed back to Home
 # Assistant as a text sensor for the relay automation to fan out.
 #
 # A PACKAGE, included by the rooms yaml, for one reason: the rooms yaml's
