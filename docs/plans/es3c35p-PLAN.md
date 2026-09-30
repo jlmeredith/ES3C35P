@@ -4,7 +4,7 @@
 |---|---|
 | Artifact ID | PLAN-ES3C35P |
 | Status | Active |
-| Last Updated | 2026-09-29 |
+| Last Updated | 2026-09-30 |
 | WBS | `docs/wbs/es3c35p-WBS.md` |
 
 ## Goal
@@ -71,13 +71,16 @@ Both are kept visible below so neither is lost.
 7. **E35-7 Repo reconciliation and hygiene**: this plan, the finish line, branch and
    worktree disposition, and a backup home for the private layer.
 
-**History constraint that shapes phases 1, 4 and 7.** There are three unrelated
-histories. The pre-rewrite branches (root `55b0bb3`) contain the unlicensed 16MB
-factory image and/or the house inventory. `main` is the `filter-branch` rewrite
-(root `21ceb2b`, snapshot `archive/pre-rebuild-2026-09-07` = `fa7fa9c`). GitHub
-`main` is the orphan `public` root (`ee4f54a`..`00ba4e5`). Local `main` is 25 ahead
-of and 7 behind `origin/main`, with no merge base. Move work between them as copied
-text, never by merge or rebase.
+**History constraint that shapes phases 1, 4 and 7.** There are four unrelated
+roots. The pre-rewrite branches (root `55b0bb3`) contain both the unlicensed 16MB
+factory image and the house inventory. `worktree-ph3-publish` sits on its own root
+(`f03a0b8`): it never held the image, but its first commit adds the house inventory
+(`esphome/rooms.yaml`). `main` is the `filter-branch` rewrite (root `21ceb2b`,
+snapshot `archive/pre-rebuild-2026-09-07` = `fa7fa9c`; `refs/original` keeps the
+rewrite's ref). GitHub `main` is the orphan `public` root (`ee4f54a`..`00ba4e5`).
+On 2026-09-30, before this plan landed, local `main` was 25 ahead of and 7 behind
+`origin/main`, with no merge base. Move work between them as copied text, never by
+merge or rebase.
 
 ## How it will be checked
 
@@ -113,7 +116,7 @@ text, never by merge or rebase.
 | Device index | `bool[N_DEVICES]` arrays with a 256 rail; `online_mask` stays `uint64_t` | The 32-device ceiling was a bit position (`46bbdf2`) | 2026-09-07 |
 | Build host | z370 via `compile-on-box.sh` with placeholder secrets | About 90 s there against about 1,100–1,300 s here; secrets never leave the workstation (`f1b6187`) | 2026-09-07 |
 | Layout | LVGL grid FR/CONTENT tracks plus a per-panel `TOUCH` constant | The `HDR_H` 26→40 cascade (`63ec924`) | 2026-09-08 |
-| Upstream model transforms | `mirror_x`/`mirror_y` only, so rotation is in software | Correct whether or not the hardware swap exists (`ebf8ab3`, HARDWARE.md §What went back upstream) | 2026-09-06 |
+| Upstream model transforms | `mirror_x`/`mirror_y` only, so rotation is in software | Correct whether or not the hardware swap exists (recorded in `7c6de3a`, HARDWARE.md §What went back upstream; the rotation doubt it answers is `ebf8ab3`) | 2026-09-06 |
 | Published history | Orphan-root `public` branch, now GitHub `main` | A clean history in reference voice. `ls-remote` shows `origin/main` = `00ba4e5` | 2026-09-07 |
 | Intercom transport | Text relay through HA Assist and TTS, not live audio | ESPHome has no panel-to-panel audio path (`16f72f8`, `docs/intercom.md`). Rejected: raw UDP plus a custom media source | 2026-09-14 |
 | Intercom packaging | Tracked `esphome/intercom.yaml` package | A second `text_sensor:` key would replace the generated include rather than merge with it (`16f72f8`) | 2026-09-14 |

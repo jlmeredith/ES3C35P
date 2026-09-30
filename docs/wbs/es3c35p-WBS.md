@@ -5,7 +5,7 @@
 | Artifact ID | WBS-ES3C35P |
 | Source Plan | `docs/plans/es3c35p-PLAN.md` |
 | Status | Active |
-| Last Updated | 2026-09-29 |
+| Last Updated | 2026-09-30 |
 
 Status words the Portfolio board understands: **Not started**, **In progress**, **Blocked**, **Done**, **Deferred**.
 Rows owned by `Jamie` need a person: flashing, by-ear or by-eye checks, HA configuration, publishing, and goal decisions.
@@ -79,6 +79,6 @@ E35-6 folds in `docs/intercom.md`'s own table. Its row numbers are kept in brack
 | **E35-7** | **Repo reconciliation and hygiene** | | | | |
 | E35-7.1 | Write the plan and WBS for Portfolio (PF-4.2) | `docs/plans/es3c35p-PLAN.md` and `docs/wbs/es3c35p-WBS.md` on main; the Portfolio scan passes | Claude | | In progress — branch docs/pf-4.2-plan-wbs; unmerged |
 | E35-7.2 | Confirm the finish line for ES3C35P | Jamie states what "finished" means (how many panels and rooms, and which features are last), and the plan's Done means is updated to match | Jamie | | Not started |
-| E35-7.3 | Decide what happens to the pre-rewrite branches | Keep as a local archive or prune: `claude/es3c35p-bootstrap`, `worktree-ph1-st77922-bringup`, `worktree-ph2-rooms-dashboard`, `worktree-ph3-esphome-pr`, `worktree-ph3-publish`. The first four carry the factory image or the house inventory, and none may ever be pushed | Jamie | E35-1.6, E35-1.7 | Not started |
+| E35-7.3 | Decide what happens to the pre-rewrite branches | Keep as a local archive or prune: `claude/es3c35p-bootstrap`, `worktree-ph1-st77922-bringup`, `worktree-ph2-rooms-dashboard`, `worktree-ph3-publish`. All five carry the house inventory (`esphome/rooms.yaml`) in their history, and the first four (root 55b0bb3) also carry the factory image; `worktree-ph3-publish` (root f03a0b8) does not. None may ever be pushed | Jamie | E35-1.6, E35-1.7 | Not started |
 | E35-7.4 | Decide what happens to the merged branches and idle worktrees | Branches: `archive/pre-rebuild-2026-09-07`, `claude/display-layout-buttons-79d844`, `claude/ph5-room-surfaces`, `claude/es3c35p-speaker-test`, `intercom`, `worktree-ph4-repo-rebuild`. Worktrees: `es3c35p-speaker-test`, `intercom`, and the locked `ph1-st77922-bringup` and `ph4-repo-rebuild` (their locks are held by sessions from 2026-09-07). Removing a worktree deletes any gitignored private file that only it holds | Jamie | E35-3.5 | Not started |
 | E35-7.5 | Decide where the private dashboard layer is versioned and backed up | The gitignored `rooms.yaml`, `es3c35p-rooms.yaml`, `es3c35p2-rooms.yaml`, `govee_bit_order.json` and `_panel_ui.py` have a named backup or a private versioned home | Jamie | | Not started |
