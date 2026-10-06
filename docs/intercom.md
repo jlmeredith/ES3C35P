@@ -36,6 +36,10 @@ deliberately not attempted here.
 | 7.1 | panel-ui: `TalkPad` is a `TOUCH` bar plus an N-slot message queue; `push_talk(text)` script (ring, resume, page show) and a `talk_in` binding on `input_text.panel_broadcast`, always emitted | `accept.py`, `sweep.py`, `preview.py --strict` on both panels; `esphome compile` on z370 | done |
 | 7.2 | panel-ui: `bpp: 4` on every font | same gates; flash +1.3 % | done |
 | 7.3 | HA relay clears `panel_broadcast` 3 s after a message | `ha core check` clean, automations reloaded | done |
+| 7.5 | Glass matches the preview: `flex_align_track: CENTER` on every flex container (LVGL centres items in a track that sits at START; the preview centred against the container), `fits()` wants a `PAD` around each line, preview text drawn at true size; microphone glyph in the chrome face | gates + z370 compile; flashed 2026-10-06 | done |
+| 7.6 | Listening ends sooner: HA `select.*_finished_speaking_detection` = `aggressive` on all three (HA's segmenter closes the capture after ~0.5 s of silence instead of ~1 s); whisper is already `small-int8`, `beam-size 1` | set over REST 2026-10-06 | done |
+| 7.7 | Volume slider spans −40…0 dB: `apply_volume` maps the slider onto ES8311 register 0x32 so 100 % is unity. ESPHome's `media_player.volume_set` with `audio_dac:` is LINEAR over −95.5…+32 dB, which is why 50 % was silent and 80 % clipped | flashed 2026-10-06; listen | done |
+| 7.8 | Playback speed and the boxed-in sound: Google Translate TTS has no rate control and ESPHome's speaker path has no EQ. Run **wyoming-piper on z370** (`~/piper-venv` is installed; unit below) with `--length-scale 1.15`, add it to HA as a Wyoming service (host 192.168.6.100, port 10200) and point the relay's `tts.speak` at `tts.piper`. Piper's `lessac`/`amy` voices sit lower than Google's and boom less in a closed case; the rest is the enclosure | Jamie: install the unit (needs sudo on z370) | **open** |
 | 7.4 | Flash all three | each unit back on Wi-Fi with the Talk queue; a message sent from one shows on all three | see WBS E35-6.15 |
 
 ## What was found on the way
@@ -87,3 +91,29 @@ deliberately not attempted here.
                                        (text_sensor talk_in → script push_talk → lvgl.resume,
                                         lvgl.page.show page_talk); cleared 3 s later so a
                                        repeat is a new transition and a reboot does not replay it
+
+## Piper on z370 (open — needs sudo there)
+
+`~/piper-venv` already has `wyoming-piper`. Install and start the service:
+
+```bash
+cat > /tmp/wyoming-piper.service <<'EOF2'
+[Unit]
+Description=Wyoming piper (TTS for the wall-panel intercom)
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=jamie
+ExecStart=/home/jamie/piper-venv/bin/wyoming-piper --uri tcp://0.0.0.0:10200 --voice en_US-lessac-medium --length-scale 1.15 --data-dir /home/jamie/piper-data --download-dir /home/jamie/piper-data
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+EOF2
+sudo cp /tmp/wyoming-piper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now wyoming-piper
+```
+
+Then HA → Settings → Integrations → Wyoming → host `192.168.6.100`, port `10200`,
+and change `tts.google_translate_en_com` to `tts.piper` in
+`homeassistant/packages/intercom.yaml`. `--length-scale` above 1.0 slows the
+voice; 1.15 is a first guess.

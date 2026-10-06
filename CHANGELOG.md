@@ -11,4 +11,7 @@ All notable changes to ES3C35P are recorded here, newest first. The format follo
 
 ### Fixed
 
+- Labels sit where the preview shows them: every flex container centres its track (`flex_align_track`), the climate page gets breathing room, and the Talk bar's microphone glyph renders (panel-ui 695987a).
+- The volume slider spans −40…0 dB instead of the ES8311's raw −95…+32 dB register, so 50 % is audible and 80 % no longer clips (panel-ui 5db9b65).
+- Listening closes ~0.5 s after you stop speaking: HA finished-speaking detection set to aggressive on all three panels.
 - Fonts render anti-aliased (`bpp: 4`; ESPHome's default 1-bit glyphs were the jagged text on every page).
