@@ -39,7 +39,7 @@ deliberately not attempted here.
 | 7.5 | Glass matches the preview: `flex_align_track: CENTER` on every flex container (LVGL centres items in a track that sits at START; the preview centred against the container), `fits()` wants a `PAD` around each line, preview text drawn at true size; microphone glyph in the chrome face | gates + z370 compile; flashed 2026-10-06 | done |
 | 7.6 | Listening ends sooner: HA `select.*_finished_speaking_detection` = `aggressive` on all three (HA's segmenter closes the capture after ~0.5 s of silence instead of ~1 s); whisper is already `small-int8`, `beam-size 1` | set over REST 2026-10-06 | done |
 | 7.7 | Volume slider spans −40…0 dB: `apply_volume` maps the slider onto ES8311 register 0x32 so 100 % is unity. ESPHome's `media_player.volume_set` with `audio_dac:` is LINEAR over −95.5…+32 dB, which is why 50 % was silent and 80 % clipped | flashed 2026-10-06; listen | done |
-| 7.8 | Playback speed and the boxed-in sound: Google Translate TTS has no rate control and ESPHome's speaker path has no EQ. Run **wyoming-piper on z370** (`~/piper-venv` is installed; unit below) with `--length-scale 1.15`, add it to HA as a Wyoming service (host 192.168.6.100, port 10200) and point the relay's `tts.speak` at `tts.piper`. Piper's `lessac`/`amy` voices sit lower than Google's and boom less in a closed case; the rest is the enclosure | Jamie: install the unit (needs sudo on z370) | **open** |
+| 7.8 | Playback speed and the boxed-in sound: Google Translate TTS has no rate control and ESPHome's speaker path has no EQ. Run **wyoming-piper on z370** (`~/piper-venv` is installed; unit below) with `--length-scale 1.15`, add it to HA as a Wyoming service (host 192.168.6.100, port 10200) and point the relay's `tts.speak` at `tts.piper`. Piper's `lessac`/`amy` voices sit lower than Google's and boom less in a closed case; the rest is the enclosure | installed 2026-10-06; HA entry `piper`; relay on `tts.piper` | done |
 | 7.4 | Flash all three | each unit back on Wi-Fi with the Talk queue; a message sent from one shows on all three | see WBS E35-6.15 |
 
 ## What was found on the way
@@ -92,9 +92,9 @@ deliberately not attempted here.
                                         lvgl.page.show page_talk); cleared 3 s later so a
                                        repeat is a new transition and a reboot does not replay it
 
-## Piper on z370 (open — needs sudo there)
+## Piper on z370 (installed 2026-10-06)
 
-`~/piper-venv` already has `wyoming-piper`. Install and start the service:
+To change the voice or speed, edit `/etc/systemd/system/wyoming-piper.service` on z370 and `sudo systemctl restart wyoming-piper`. `--length-scale` above 1.0 slows it. The unit as installed:
 
 ```bash
 cat > /tmp/wyoming-piper.service <<'EOF2'

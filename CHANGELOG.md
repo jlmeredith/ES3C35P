@@ -11,6 +11,7 @@ All notable changes to ES3C35P are recorded here, newest first. The format follo
 
 ### Fixed
 
+- Announcements come from piper on z370 (`tts.piper`, `--length-scale 1.15`) instead of Google Translate, which had no speed control.
 - Settings page: four single-row cards instead of six rows that ran off the glass; the brightness and volume knobs and readouts are set from the restored values when the page opens, so the knob no longer shows zero on a bright screen (panel-ui 52d3721).
 - Labels sit where the preview shows them: every flex container centres its track (`flex_align_track`), the climate page gets breathing room, and the Talk bar's microphone glyph renders (panel-ui 695987a).
 - The volume slider spans −40…0 dB instead of the ES8311's raw −95…+32 dB register, so 50 % is audible and 80 % no longer clips (panel-ui 5db9b65).
