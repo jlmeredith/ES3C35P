@@ -32,6 +32,11 @@ deliberately not attempted here.
 | 4.1 | Trigger on any panel's `sensor.*_intercom` going non-empty; `tts.speak` (`tts.google_translate_en_com`) to the other two speakers, prefixed with the room; also sets `input_text.panel_broadcast` so the banner shows it | deployed to `/config/packages`, `ha core check` clean, automations reloaded | done |
 | 5 | Flash all three (Mac build, esptool by MAC) and verify by ear | flashed 2026-09-14, all three back on Wi-Fi and their `Intercom` sensors registered in HA (ES3C35P #1 now leases 192.168.6.71); the by-ear test waits on 3.2 | flashed, unheard |
 | 6 | Docs (this file, HARDWARE.md), memory, checkpoint | committed on the `intercom` branches | done |
+| 7 | Receive on the glass (2026-10-06) | | |
+| 7.1 | panel-ui: `TalkPad` is a `TOUCH` bar plus an N-slot message queue; `push_talk(text)` script (ring, resume, page show) and a `talk_in` binding on `input_text.panel_broadcast`, always emitted | `accept.py`, `sweep.py`, `preview.py --strict` on both panels; `esphome compile` on z370 | done |
+| 7.2 | panel-ui: `bpp: 4` on every font | same gates; flash +1.3 % | done |
+| 7.3 | HA relay clears `panel_broadcast` 3 s after a message | `ha core check` clean, automations reloaded | done |
+| 7.4 | Flash all three | each unit back on Wi-Fi with the Talk queue; a message sent from one shows on all three | see WBS E35-6.15 |
 
 ## What was found on the way
 
@@ -56,8 +61,18 @@ deliberately not attempted here.
 - **Send:** any page → **Talk** tab → hold the big button, speak, release.
   Status reads *Listening…* → *Sending…* → *Sent* (or *Failed: …*).
 - **Receive:** the other panels announce over their speaker (pre-empting
-  nothing — there is no music pipeline) and the banner shows the text on all
-  three; tap the banner to dismiss it on that panel.
+  nothing — there is no music pipeline), and every panel — sender included —
+  pushes the text onto the **Talk page's message queue**, wakes if it was
+  dimmed, and switches to Talk. The newest message is large (`font_md`, two
+  lines); the ones before it are one dim line each, newest first — four slots
+  on the 3.5" panel, three on the 2.8". The tap-to-talk control is a single
+  `TOUCH`-high bar above the queue, with the status beside it (2026-10-06).
+  Before this the relay wrote `input_text.panel_broadcast` and nothing on the
+  panel read it: the `ann_banner` in `generated_top_layer.yaml` has no writer,
+  so only the sender ever saw text, as its own "Sent: …" status.
+- **Rendering:** every font is now `bpp: 4` (ESPHome's default is 1 bit, a
+  stencil with no anti-aliasing — the staircase edges on every glyph). Costs
+  ~100 KB of flash across the six faces (19.4 % → 20.7 % on the ES3C35P).
 - **Tune:** `mic_gain` on the es8311 block (default 42DB), `noise_suppression_level`
   and `auto_gain` on `voice_assistant`.
 
@@ -68,4 +83,7 @@ deliberately not attempted here.
     HA Assist ── STT (faster-whisper on z370) ── transcript ──▶ panel A on_stt_end
     panel A   text_sensor intercom = transcript   (on_end clears it)
     HA automation "Intercom relay"  ── tts.speak "<Room> says: <text>" ──▶ panels B, C
-                                    ── input_text.panel_broadcast ──▶ banner on A, B, C
+                                    ── input_text.panel_broadcast ──▶ Talk queue on A, B, C
+                                       (text_sensor talk_in → script push_talk → lvgl.resume,
+                                        lvgl.page.show page_talk); cleared 3 s later so a
+                                       repeat is a new transition and a reboot does not replay it
