@@ -6,6 +6,7 @@ All notable changes to ES3C35P are recorded here, newest first. The format follo
 
 ### Added
 
+- Settings → Touch test: an overlay that marks each press with a ring and the LVGL x,y, for measuring touch misalignment (panel-ui touch-test).
 - This changelog (2026-10-06).
 - Talk page shows received intercom messages on every panel, queued newest-first, the newest large; the panel wakes and switches to Talk when one lands (panel-ui `talk-queue-aa`, HA relay clears the broadcast after 3 s). Documented in `docs/intercom.md` §7.
 
