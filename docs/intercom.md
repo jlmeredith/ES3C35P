@@ -80,6 +80,44 @@ deliberately not attempted here.
 - **Tune:** `mic_gain` on the es8311 block (default 42DB), `noise_suppression_level`
   and `auto_gain` on `voice_assistant`.
 
+## Touch test: hit boxes, both streams, five targets (2026-10-06)
+
+Settings → **Touch test** overlays the touch data on the graphics so a missed
+press can be read off the glass rather than guessed. Three things appear:
+
+- **Red outlines on every clickable widget's hit box.** A lambda walks the
+  active screen and the top layer and gives each `LV_OBJ_FLAG_CLICKABLE`
+  object a 2 px red outline; the outline's inner edge is the hit edge,
+  padded out by the widget's `ext_click_area` when it has one. Where the
+  red box and the drawn button disagree is where a press misses. *Done*
+  removes the outlines (it removes the local style props, so a widget with
+  its own outline keeps it). A parent clips a child's outline at its own
+  edge, so a box flush with its card shows three sides.
+- **Both streams per press:** `raw x,y -> lvgl x,y`. *raw* is the point the
+  touchscreen component reported, in the panel's native un-rotated frame
+  (320×480 on the 3.5", 240×320 on the 2.8"), delivered by the rooms yaml's
+  `touchscreen: on_touch` → `paint_raw_touch(x, y)`. *lvgl* is
+  `lv_indev_get_point` after rotation, the 480×320 frame the widgets are
+  laid out in. The ring sits at the LVGL point and follows a drag.
+- **Five target rings** at known LVGL points (corners inset 24 px, centre).
+  Every press logs the nearest target, the LVGL error, and the raw point the
+  rotation note says that target should produce:
+
+  ```
+  [I][touchtest]: press lvgl=26,25 raw=294,26 | target 0 lvgl=24,24 err=+2,+1 | raw expected=295,24 err=-1,+2
+  ```
+
+  Expected raw for LVGL `(x, y)` is `(H-1-y, x)` — the 90° map in the rooms
+  yaml's rotation note, inverted. Tap all five and the five `err` pairs say
+  whether the mapping needs a swap, a mirror, a scale or an offset. Until
+  the taps are read nothing changes in the touchscreen block: the contract
+  there (no `transform:`, LVGL rotates) stands until measured wrong.
+
+**Read it from logs, not the glass:** `esphome logs <panel>.yaml --device <ip>`
+on z370 shows `[D][touchtest]: raw x,y` on every report and the `press …`
+line per press while the test is on. Each `[I][touchtest]: hit boxes
+outlined: N` confirms the walk ran.
+
 ## Sequence
 
     panel A  hold Talk ──voice_assistant.start(silence_detection:false)──▶ HA Assist
