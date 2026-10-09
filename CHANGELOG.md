@@ -6,6 +6,7 @@ All notable changes to ES3C35P are recorded here, newest first. The format follo
 
 ### Added
 
+- Climate **Plan** page (now / next / alert, the active mode's day timeline, a slot editor, Cool | Heat | Off and House open) and a red alert strip under the header on every page that opens Plan when tapped. Opt-in `schedule` view from panel-ui `climate-schedule` (PR #2, 8fede88, unmerged), set in the private `rooms.yaml`; flashed 2026-10-08.
 - Touch test overlays every clickable widget's hit box in red, shows the raw touchscreen point beside the LVGL point for every press, and marks five target rings whose presses log raw-vs-expected for calibration. `touchscreen: on_touch` in both private rooms yamls feeds `paint_raw_touch` (panel-ui touch-hit, 2026-10-06).
 - Settings → Touch test: an overlay that marks each press with a ring and the LVGL x,y, for measuring touch misalignment (panel-ui touch-test).
 - This changelog (2026-10-06).
