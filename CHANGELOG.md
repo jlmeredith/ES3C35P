@@ -6,6 +6,7 @@ All notable changes to ES3C35P are recorded here, newest first. The format follo
 
 ### Added
 
+- Light presets page (tab "Light"): the Office dashboard's Light Presets on the glass. Three rows of swatch buttons (Day / Orange / Night), Off, On and a brightness slider; `rooms.yaml` `presets:` names the target lights in ONE list (Jamie's desk lamps for now; this unit becomes Jensen's room controller) and `es3c35p-rooms.yaml` includes the generated `generated_presets.yaml` package, which exposes `select.es3c35p_rooms_light_preset` and `number.es3c35p_rooms_light_brightness` to Home Assistant (panel-ui `light-presets`, 2026-12-06).
 - Touch test overlays every clickable widget's hit box in red, shows the raw touchscreen point beside the LVGL point for every press, and marks five target rings whose presses log raw-vs-expected for calibration. `touchscreen: on_touch` in both private rooms yamls feeds `paint_raw_touch` (panel-ui touch-hit, 2026-10-06).
 - Settings → Touch test: an overlay that marks each press with a ring and the LVGL x,y, for measuring touch misalignment (panel-ui touch-test).
 - This changelog (2026-10-06).

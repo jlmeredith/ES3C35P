@@ -5,7 +5,7 @@
 | Artifact ID | WBS-ES3C35P |
 | Source Plan | `docs/plans/es3c35p-PLAN.md` |
 | Status | Active |
-| Last Updated | 2026-09-30 |
+| Last Updated | 2026-12-06 |
 
 Status words the Portfolio board understands: **Not started**, **In progress**, **Blocked**, **Done**, **Deferred**.
 Rows owned by `Jamie` need a person: flashing, by-ear or by-eye checks, HA configuration, publishing, and goal decisions.
@@ -82,6 +82,9 @@ E35-6 folds in `docs/intercom.md`'s own table. Its row numbers are kept in brack
 | E35-6.18 | Settings page fits and shows the real levels | One card per setting (glyph, slider, value); on_load pushes `awake_bri`/`spk_vol` into the sliders and repaints | Claude | E35-6.16 | Done 2026-10-06 — panel-ui 52d3721; three z370 compiles clean; OTA to .72/.40/.7.76 first try |
 | E35-6.19 | Touch test mode to measure touch-to-widget offset | Settings card → transparent top-layer overlay; ring + LVGL x,y at every press; Done hides it | Claude | E35-6.18 | Done 2026-10-06 — flashed to all three; Jamie to read the offsets and report (then E35-6.20: the fix) |
 | E35-6.20 | Correct the touch mapping from the measured offsets | Touch test now overlays every clickable hit box (red outline), shows `raw x,y -> lvgl x,y` per press and five target rings; each press logs raw vs expected. Then calibration/transform per unit if the taps say so | Claude → Jamie | E35-6.19 | In progress 2026-10-06 — instrumentation flashed to all three (panel-ui touch-hit; .72/.40/.76 boot clean on the new build). Blocked on Jamie tapping the five rings on each unit and pasting the `[I][touchtest]` lines; the mapping change (if any) follows from those |
+| **E35-8** | **Light presets (Jensen's room controller)** | | | | |
+| E35-8.1 | Mirror the Office dashboard's Light Presets on this panel: `presets:` block in `rooms.yaml` (lights list + three rows), `generated_presets.yaml` package in `es3c35p-rooms.yaml`; generate, gate, compile on z370, OTA to .71 | All 12 presets, Off, On and brightness verified against `light.desk_left` / `light.desk_right` in HA after the Govee round trip; lamps left at 5000 K / 64 | Claude | | In progress 2026-12-06 — panel-ui branch `light-presets` |
+| E35-8.2 | Point the page at Jensen's Govee lights | `presets.lights` in `rooms.yaml` lists his lamps; regenerate and flash; one preset verified on his lights | Jamie | E35-8.1 | Not started — waits on his lights being in HA |
 | **E35-7** | **Repo reconciliation and hygiene** | | | | |
 | E35-7.1 | Write the plan and WBS for Portfolio (PF-4.2) | `docs/plans/es3c35p-PLAN.md` and `docs/wbs/es3c35p-WBS.md` on main; the Portfolio scan passes | Claude | | Done — fast-forwarded onto local main 2026-09-30 (bf1c30a); `portfolio check ES3C35P` PASS 2026-09-30. Local only: GitHub main shares no history with it (E35-4.7) |
 | E35-7.2 | Confirm the finish line for ES3C35P | Jamie states what "finished" means (how many panels and rooms, and which features are last), and the plan's Done means is updated to match | Jamie | | Not started |
